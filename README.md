@@ -28,17 +28,10 @@ bloom_map("nj", appearance = "card", controls = TRUE)
 
 ## Installation
 
-After the CRAN release, install with:
+Install the released package from CRAN:
 
 ``` r
 install.packages("bloomr")
-```
-
-To try the development version from [GitHub](https://github.com/PrigasG/bloomr):
-
-``` r
-install.packages("remotes")
-remotes::install_github("PrigasG/bloomr")
 ```
 
 ## Quick start
