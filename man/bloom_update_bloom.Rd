@@ -24,8 +24,19 @@ selections and manually moved positions are preserved. The settings are
 also available when creating a map with [bloom_map()].
 }
 \examples{
-if (interactive()) {
-  # Inside a Shiny server, after the map has rendered:
-  # bloom_update_bloom(bloomProxy("map"), bloom_scale = 1.5)
-}
+messages <- new.env(parent = emptyenv())
+session <- list(
+  ns = identity,
+  sendCustomMessage = function(type, message) {
+    messages$type <- type
+    messages$payload <- message
+  }
+)
+proxy <- bloomProxy("map", session)
+bloom_update_bloom(proxy, bloom_scale = 1.25, bloom_spread = 1.1)
+stopifnot(
+  identical(messages$type, "bloomr:command"),
+  identical(messages$payload$args$bloomScale, 1.25),
+  identical(messages$payload$args$bloomSpread, 1.1)
+)
 }

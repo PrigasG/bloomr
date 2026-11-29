@@ -17,3 +17,8 @@ A `bloomr_proxy` object containing the map output ID and Shiny session.
 \description{
 Create a command proxy for an existing map
 }
+\examples{
+session <- list(ns = function(id) paste0("demo-", id))
+proxy <- bloomProxy("map", session)
+stopifnot(inherits(proxy, "bloomr_proxy"), identical(proxy$id, "demo-map"))
+}
