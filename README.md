@@ -138,6 +138,37 @@ shinyApp(ui, server)
 
 Read `input$map_selected` to connect selections to tables, charts, and other outputs. Use `bloom_update_data()` to update indicators without resetting the map. See [Using Bloom in Shiny](https://prigasg.github.io/bloomr/articles/using-in-shiny.html).
 
+For a map where municipalities open around a county after it has expanded or been dragged, set `local_origin = "expanded"` in `bloom_map()`:
+
+``` r
+output$map <- renderBloom({
+  bloom_map("nj", local_origin = "expanded")
+})
+```
+
+The default is `"original"`. With `controls = TRUE`, users can also choose **Display > Bloom from expanded parent** before opening the local view. Origin dots and connectors remain available with either setting.
+
+To replace the browser's rectangular keyboard focus outline on map shapes with a blue outline following each shape, add this CSS to your Shiny UI's `tags$head()`:
+
+``` r
+tags$style(HTML("
+  .bloomr-widget .bloomr-parent:focus,
+  .bloomr-widget .bloomr-county:focus,
+  .bloomr-widget .bloomr-local:focus {
+    outline: none !important;
+  }
+
+  .bloomr-widget .bloomr-parent:focus-visible,
+  .bloomr-widget .bloomr-county:focus-visible,
+  .bloomr-widget .bloomr-local:focus-visible {
+    stroke: #2563eb !important;
+    stroke-width: 3px !important;
+  }
+"))
+```
+
+This is application CSS, not a `bloom_map()` argument. It affects only shapes inside the Bloom widget; buttons and other controls keep their focus indicators. The same approach works with custom `sf` geography.
+
 Bloom also works beside `ggplot2` and Plotly. [Try the example dashboard](https://github.com/PrigasG/bloomr/blob/master/inst/examples/coexisting-plots/app.R) to see one map selection highlight both charts. After installing the optional chart packages, run it with:
 
 ``` r
