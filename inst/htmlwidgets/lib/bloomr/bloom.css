@@ -91,10 +91,18 @@
   outline: 2px solid var(--bloom-selected); outline-offset: 2px;
 }
 
-.bloomr-widget .bloomr-button:focus-visible,
+.bloomr-widget .bloomr-button:focus-visible {
+  outline: 2px solid var(--bloom-selected); outline-offset: 3px;
+}
+.bloomr-widget .bloomr-parent:focus,
+.bloomr-widget .bloomr-county:focus,
+.bloomr-widget .bloomr-local:focus { outline: none !important; }
 .bloomr-widget .bloomr-parent:focus-visible,
 .bloomr-widget .bloomr-county:focus-visible,
-.bloomr-widget .bloomr-local:focus-visible { outline: 2px solid var(--bloom-selected); outline-offset: 3px; }
+.bloomr-widget .bloomr-local:focus-visible {
+  stroke: var(--bloom-selected) !important;
+  stroke-width: 3px !important;
+}
 .bloomr-widget .bloomr-button:disabled { opacity: .5; cursor: wait; }
 .bloomr-widget [hidden] { display: none !important; }
 .bloomr-widget .bloomr-stage {

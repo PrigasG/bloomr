@@ -32,6 +32,8 @@ reference:
     contents:
       - bloom_map
       - bloom_check_data
+      - bloom_states
+      - bloom_counties
   - title: Use in Shiny
     contents:
       - bloomOutput

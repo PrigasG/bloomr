@@ -1,3 +1,11 @@
+# bloomr (development version)
+
+- Bloom local areas from the parent's current expanded or dragged position by default. Use `local_origin = "original"` for the former behavior.
+- Show keyboard focus along each map shape without a rectangular outline, and double-click a shape at the deepest level to return one bloom level.
+- Explore 30 additional states with 2024 Census county and subdivision maps.
+- Find state codes and county IDs with `bloom_states()` and `bloom_counties()`.
+- Pass Shapefile and single-layer GeoPackage paths directly to `bloom_map()`.
+
 # bloomr 0.1.0
 
 - Explore hierarchical geographic maps with smooth bloom, drag, zoom, and return animations.

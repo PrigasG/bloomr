@@ -38,13 +38,13 @@ bloom_map(
   portable = FALSE,
   tooltip_fields = NULL,
   tooltip_data = NULL,
-  local_origin = c("original", "expanded"),
+  local_origin = c("expanded", "original"),
   bloom_scale = 1,
   style = NULL
 )
 }
 \arguments{
-\item{geography}{`"nj"`, `"tx"`, an `sf` polygon object, or a path to a GeoJSON file. For custom boundaries, set `parent` and `id`.}
+\item{geography}{State code or name from bloom_states(), an sf polygon object, or a path to a GeoJSON, Shapefile or single-layer GeoPackage. NJ and TX are bundled. Other states require sf and download 2024 Census boundaries into a session cache. Set options(bloomr.cache_dir = path) to reuse downloads across sessions. For custom boundaries, set `parent` and `id`.}
 
 \item{data}{Optional data frame with geographic identifiers and measured values. For an `sf` input, a value column may also be read from `geography`.}
 
@@ -56,7 +56,7 @@ bloom_map(
 or `"county_local"` to start at one county and bloom its local areas.}
 
 \item{county}{County ID or GEOID for `view = "county_local"`, such as
-`"bergen"` or `"34003"`. This view uses the bundled NJ or TX geography.}
+`"bergen"` or `"34003"`. Use bloom_counties() to find IDs.}
 
 \item{bloom_areas}{Optional character vector of area IDs or GEOIDs to move.
 In the full or state-to-county view these identify counties; in the
@@ -137,9 +137,9 @@ the same identifier column as `key`. Only columns chosen in
 `tooltip_fields` are included. If omitted, fields come from `data`, or
 from the attributes of a custom `sf` geography when `data` is absent.}
 
-\item{local_origin}{Where smaller areas bloom from: `"original"` (default)
-uses the parent's geographic location; `"expanded"` uses its current
-expanded or dragged position. Origin dots, reference lines, and connectors
+\item{local_origin}{Where smaller areas bloom from: `"expanded"` (default)
+uses the parent's current expanded or dragged position; `"original"` uses its
+original geographic position. Origin dots, reference lines, and connectors
 stay with the chosen starting location. Change this in the Display menu too.}
 
 \item{bloom_scale}{Size of moved areas relative to their original shapes,

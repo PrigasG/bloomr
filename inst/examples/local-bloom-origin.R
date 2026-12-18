@@ -1,12 +1,12 @@
-# The local bloom can start at either the original or expanded parent.
+# The local bloom starts at the expanded parent by default.
 # Dots and connector lines keep showing where areas belong.
 
 library(bloomr)
 
-# Original geographic location (default)
+# Original geographic location (optional)
 bloom_map("nj", local_origin = "original")
 
-# Current expanded or dragged location of the selected parent
+# Current expanded or dragged location of the selected parent (default)
 bloom_map("nj", local_origin = "expanded")
 
 # Also available for custom geography

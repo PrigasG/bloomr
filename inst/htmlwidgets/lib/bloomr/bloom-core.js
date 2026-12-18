@@ -269,19 +269,19 @@
     constructor(el, config) {
       this.el = el;
       this.config = Object.assign({ geography: "nj", theme: "light", preset: "dashboard", appearance: "seamless", controls: false, dots: true, connectors: true,
-        overviewBoundaries: true, localBoundaries: true, localOrigin: "original", labels: "none", labelAreas: [],
+        overviewBoundaries: true, localBoundaries: true, localOrigin: "expanded", labels: "none", labelAreas: [],
         draggable: true, duration: 470, showLegend: true, mapZoom: 1, bloomSpread: 1, bloomScale: 1 }, config || {});
       if (this.config.bloomAreas != null && !Array.isArray(this.config.bloomAreas)) {
         this.config.bloomAreas = [this.config.bloomAreas];
       }
       this.config.labels = ["none", "selected", "all", "custom"].includes(this.config.labels) ? this.config.labels : "none";
-      this.config.localOrigin = this.config.localOrigin === "expanded" ? "expanded" : "original";
+      this.config.localOrigin = this.config.localOrigin === "original" ? "original" : "expanded";
       this.visualStyle = this.config.style || {};
       // Geographic IDs are kept as strings, including leading zeros.
       const initialLabels = this.config.labelAreas;
       this.pinnedLabels = new Set((Array.isArray(initialLabels) ? initialLabels :
         initialLabels == null ? [] : [initialLabels]).map(String));
-      this.stateId = this.config.geography === "custom" ? "custom" : this.config.geography === "tx" ? "tx" : "nj";
+      this.stateId = this.config.geography;
       this.meta = this.config.customMeta || configFor(this.stateId);
       this.id = el.id || `bloomr-${Math.random().toString(36).slice(2)}`;
       this.manualCounty = new Map(); this.manualLocal = new Map();
@@ -382,6 +382,8 @@
       };
       this.overviewOption = check("Overview boundaries", "overviewBoundaries", this.config.overviewBoundaries);
       this.localOption = check("Local boundaries", "localBoundaries", this.config.localBoundaries);
+      this.dotsOption = check("Origin dots", "dots", this.config.dots);
+      this.dotsOption.control.addEventListener("change", () => this._updateDotVisibility());
       const originRow = html("label", "bloomr-display-option", this.displayPanel);
       this.localOriginOption = { row: originRow, control: html("input", "", originRow) };
       this.localOriginOption.control.type = "checkbox";
@@ -428,18 +430,7 @@
       this.minimalExplore.setAttribute("aria-label", "Explore selected region");
       this.minimalExplore.addEventListener("click", () => this.expandLocal());
       this.minimalNav.hidden = true;
-      // With no toolbar, clicking empty map space also opens the overview.
-      this.svg.addEventListener("click", e => {
-        if (!this.config.controls && e.target === this.svg && !this.countyExpanded) {
-          this.expandCounties();
-        }
-      });
-      this.svg.addEventListener("dblclick", e => {
-        if (!this.config.controls && e.target === this.svg) {
-          e.preventDefault();
-          this.back();
-        }
-      });
+      // Empty map space does not change the bloom level.
       // Ctrl + wheel gives toolbar-free views a zoom gesture, without
       // swallowing the dashboard's normal mouse-wheel page scrolling.
       this.svg.addEventListener("wheel", e => {
@@ -531,7 +522,11 @@
             if (e.shiftKey) this._togglePinned(f);
             else this.select(f.__id);
           });
-          f.pathEl.addEventListener("dblclick", () => { this.select(f.__id); this.expandLocal(); });
+          f.pathEl.addEventListener("dblclick", e => {
+            e.preventDefault(); e.stopPropagation();
+            if (this.config.maxLevel === "county") this.back();
+            else { this.select(f.__id); this.expandLocal(); }
+          });
           f.pathEl.addEventListener("keydown", e => this._regionKeydown(e, f, "county"));
           this._attachDrag(f, "county");
           this._makeLabel(f, this.countyLabelLayer);
@@ -812,6 +807,10 @@
       if (this.refLayer) this.refLayer.style.display = this.config.overviewBoundaries ? "" : "none";
       if (this.localRefLayer) this.localRefLayer.style.display = this.config.localBoundaries ? "" : "none";
     }
+    _updateDotVisibility() {
+      if (this.dotLayer) this.dotLayer.style.display = this.config.dots ? "" : "none";
+      if (this.localDotLayer) this.localDotLayer.style.display = this.config.dots ? "" : "none";
+    }
     _makeLabel(f, layer) {
       const label = elem("text", "bloomr-area-label", layer);
       label.textContent = f.__name;
@@ -868,7 +867,9 @@
         this._updateLabels();
         this._updateLegend();
         this._syncKeyboardFocus();
-        this.status.textContent = `${this.counties.length} ${this.meta.countyLabel} expanded. Select a region to explore ${this.meta.localLabel}.`;
+        this.status.textContent = this.config.maxLevel === "county"
+          ? `${this.counties.length} ${this.meta.countyLabel} expanded.`
+          : `${this.counties.length} ${this.meta.countyLabel} expanded. Select a region to explore ${this.meta.localLabel}.`;
       });
       this._refreshToolbar();
     }
@@ -883,7 +884,7 @@
         const relative = `${this.meta.root}municipalities/${this.selected.__id}.geojson`;
         const inlineLocal = this.config.inlineGeometry?.local?.[this.selected.__id];
         const collection = inlineLocal ? this._readGeometry(inlineLocal) :
-          (this.stateId === "custom" ? null : await this._getJSON(relative));
+          (this.config.inlineGeometry ? null : await this._getJSON(relative));
         if (this.destroyed || !this.localExpanded) return;
         if (!Array.isArray(collection?.features)) throw Error("Local-area boundaries could not be loaded.");
         this.locals = collection.features.map(f => this._prepare(f, "local"));
@@ -914,6 +915,9 @@
             if (f.__suppressClickUntil && performance.now() <= f.__suppressClickUntil) return;
             if (e.shiftKey) this._togglePinned(f);
             else this.select(f.__id, "local");
+          });
+          f.pathEl.addEventListener("dblclick", e => {
+            e.preventDefault(); e.stopPropagation(); this.back();
           });
           f.pathEl.addEventListener("keydown", e => this._regionKeydown(e, f, "local"));
           this._attachDrag(f, "local");

@@ -7,7 +7,7 @@ test_that("default widget is light and has geographical anchors", {
 })
 
 test_that("geography and data contracts reject unsafe values", {
-  expect_error(bloom_map("ca"), "geography")
+  expect_error(bloom_map("zz"), "geography")
   expect_error(bloom_map("nj", data = data.frame(geoid = "34003")), "value")
   expect_error(bloom_map("nj", duration = -1), "duration")
   expect_error(bloom_map("nj", dots = NA), "dots")
@@ -112,11 +112,11 @@ test_that("map zoom and bloom spacing are configurable", {
 })
 
 
-test_that("local bloom origin is configurable with original as default", {
+test_that("local bloom origin is configurable with expanded as default", {
   standard <- bloom_map("nj")
-  expanded <- bloom_map("tx", local_origin = "expanded")
-  expect_identical(standard$x$localOrigin, "original")
-  expect_identical(expanded$x$localOrigin, "expanded")
+  expanded <- bloom_map("tx", local_origin = "original")
+  expect_identical(standard$x$localOrigin, "expanded")
+  expect_identical(expanded$x$localOrigin, "original")
   expect_true(expanded$x$dots)
   expect_true(expanded$x$connectors)
   expect_error(bloom_map("nj", local_origin = "elsewhere"), "arg")

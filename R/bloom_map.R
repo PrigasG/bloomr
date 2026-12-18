@@ -5,11 +5,11 @@
 #' Includes ready-to-use New Jersey and Texas geography and accepts numeric
 #' indicator data. Works in R, Shiny, and HTML reports.
 #'
-#' @param geography `"nj"`, `"tx"`, an `sf` polygon object, or a path to a GeoJSON file. For custom boundaries, set `parent` and `id`.
+#' @param geography State code or name from bloom_states(), an sf polygon object, or a path to a GeoJSON, Shapefile or single-layer GeoPackage. NJ and TX are bundled. Other states require sf and download 2024 Census boundaries into a session cache. Set options(bloomr.cache_dir = path) to reuse downloads across sessions. For custom boundaries, set `parent` and `id`.
 #' @param view `"full"` (default), `"state_county"` to stop after counties,
 #'   or `"county_local"` to start at one county and bloom its local areas.
 #' @param county County ID or GEOID for `view = "county_local"`, such as
-#'   `"bergen"` or `"34003"`. This view uses the bundled NJ or TX geography.
+#'   `"bergen"` or `"34003"`. Use bloom_counties() to find IDs.
 #' @param bloom_areas Optional character vector of area IDs or GEOIDs to move.
 #'   In the full or state-to-county view these identify counties; in the
 #'   county-to-local view they identify municipalities or subdivisions. Other
@@ -36,9 +36,9 @@
 #'   Default `TRUE`.
 #' @param local_boundaries Show municipality/subdivision outlines inside the
 #'   selected county. Default `TRUE`.
-#' @param local_origin Where smaller areas bloom from: `"original"` (default)
-#'   uses the parent's geographic location; `"expanded"` uses its current
-#'   expanded or dragged position. Origin dots, reference lines, and connectors
+#' @param local_origin Where smaller areas bloom from: `"expanded"` (default)
+#'   uses the parent's current expanded or dragged position; `"original"` uses its
+#'   original geographic position. Origin dots, reference lines, and connectors
 #'   stay with the chosen starting location. Change this in the Display menu too.
 #' @param labels Label mode: `"none"` (default), `"selected"`, `"all"`, or
 #'   `"custom"`. Tooltips work in every mode. `"all"` hides overlapping labels.
@@ -107,7 +107,7 @@ bloom_map <- function(geography = "nj", data = NULL, key = "geoid", value = NULL
                       value_label = NULL, value_suffix = "", show_legend = TRUE,
                       portable = FALSE,
                       tooltip_fields = NULL, tooltip_data = NULL,
-                      local_origin = c("original", "expanded"),
+                      local_origin = c("expanded", "original"),
                       bloom_scale = 1, style = NULL) {
   if (!is.null(tooltip_data) && is.null(tooltip_fields)) {
     stop("Set `tooltip_fields` to choose which tooltip columns to show.", call. = FALSE)
@@ -134,15 +134,16 @@ bloom_map <- function(geography = "nj", data = NULL, key = "geoid", value = NULL
   custom_attributes <- if (inherits(geography, "sf")) sf::st_drop_geometry(geography) else NULL
   custom <- inherits(geography, "sf") ||
     (is.character(geography) && length(geography) == 1L &&
-       !is.na(geography) && grepl("\\.geojson$", geography, ignore.case = TRUE))
+       !is.na(geography) && grepl("\\.(geojson|shp|gpkg)$", geography, ignore.case = TRUE))
+  census <- NULL
   if (custom) {
-    if (view == "county_local") stop("`county_local` requires bundled NJ or TX geography.", call. = FALSE)
+    if (view == "county_local") stop("`county_local` requires a supported state.", call. = FALSE)
     if (is.character(geography) && is.null(data) &&
         (!is.null(value) || (!is.null(tooltip_fields) && is.null(tooltip_data)))) {
       if (!requireNamespace("sf", quietly = TRUE)) {
-        stop("Install the optional 'sf' package to read custom GeoJSON.", call. = FALSE)
+        stop("Install the optional 'sf' package to read custom spatial files.", call. = FALSE)
       }
-      if (!file.exists(geography)) stop("GeoJSON file not found: ", geography, call. = FALSE)
+      if (!file.exists(geography)) stop("Spatial file not found: ", geography, call. = FALSE)
       geography <- sf::st_read(geography, quiet = TRUE)
       custom_attributes <- sf::st_drop_geometry(geography)
     }
@@ -156,11 +157,13 @@ bloom_map <- function(geography = "nj", data = NULL, key = "geoid", value = NULL
     prepared <- .bloom_prepare_custom(geography, parent, id, label)
     geography <- "custom"
   } else {
-    geography <- tolower(as.character(geography))
-    if (length(geography) != 1L || is.na(geography) || !geography %in% c("nj", "tx")) {
-      stop("`geography` must be 'nj', 'tx', an sf object, or a GeoJSON file.", call. = FALSE)
+    geography <- .bloom_state(geography)
+    if (geography %in% names(.bloom_fips)) {
+      census <- .bloom_census(geography, view, county)
+      prepared <- census$geometry
+    } else {
+      prepared <- if (isTRUE(portable) && view != "county_local") .bloom_builtin_geometry(geography) else NULL
     }
-    prepared <- if (isTRUE(portable) && view != "county_local") .bloom_builtin_geometry(geography) else NULL
   }
   if (!is.logical(portable) || length(portable) != 1L || is.na(portable)) {
     stop("`portable` must be TRUE or FALSE.", call. = FALSE)
@@ -217,7 +220,13 @@ bloom_map <- function(geography = "nj", data = NULL, key = "geoid", value = NULL
   }
   tooltip_rows <- .bloom_tooltip_rows(tooltip_source, tooltip_source_key, tooltip_fields)
   if (!is.null(rows) || !is.null(tooltip_rows)) {
-    allowed <- if (geography == "custom") .bloom_custom_ids(prepared) else .bloom_allowed_ids(geography)
+    allowed <- if (!is.null(census)) {
+      census$ids
+    } else if (custom) {
+      .bloom_custom_ids(prepared)
+    } else {
+      .bloom_allowed_ids(geography)
+    }
     if (!is.null(rows)) .bloom_match_report(rows, allowed, warn = TRUE, stop_if_none = TRUE)
     if (length(tooltip_rows)) {
       tooltip_ids <- vapply(tooltip_rows, `[[`, character(1), "id")
@@ -231,14 +240,16 @@ bloom_map <- function(geography = "nj", data = NULL, key = "geoid", value = NULL
       }
     }
   }
-  view_meta <- NULL
-  if (view == "county_local") {
+  view_meta <- census$meta
+  if (is.null(census) && view == "county_local") {
     focused <- .bloom_county_geometry(geography, county)
     prepared <- focused$geometry
     view_meta <- focused$meta
   }
   if (!is.null(bloom_areas)) {
-    allowed_bloom <- if (view == "county_local" || geography == "custom") {
+    allowed_bloom <- if (!is.null(census)) {
+      census$overview
+    } else if (view == "county_local" || geography == "custom") {
       .bloom_feature_ids(prepared$counties)
     } else {
       index <- jsonlite::read_json(system.file("extdata", "area-ids.json", package = "bloomr"), simplifyVector = TRUE)[[geography]]
@@ -246,7 +257,8 @@ bloom_map <- function(geography = "nj", data = NULL, key = "geoid", value = NULL
     }
     unknown <- bloom_areas[!bloom_areas %in% allowed_bloom]
     if (length(unknown)) {
-      stop("`bloom_areas` not found in this view: ", paste(unknown, collapse = ", "), call. = FALSE)
+      stop("`bloom_areas` not found in this view: ", paste(unknown, collapse = ", "),
+           if (view != "county_local" && !custom) paste0(". See bloom_counties('", geography, "')."), call. = FALSE)
     }
   }
   htmlwidgets::createWidget(
@@ -470,7 +482,7 @@ bloom_map <- function(geography = "nj", data = NULL, key = "geoid", value = NULL
 #' @param data Data frame with geographic identifiers and values.
 #' @param key Identifier column name.
 #' @param value Numeric column name.
-#' @param geography Optional `"nj"` or `"tx"` for checking ID matches.
+#' @param geography Optional state code or name from bloom_states(). Census states require sf and a first-use download.
 #' @return A list with `valid`, `rows`, `missing_values`, and, when
 #'   geography is given, `matched`, `unmatched`, and `unmatched_ids`.
 #' @examples
@@ -482,9 +494,15 @@ bloom_check_data <- function(data, key = "geoid", value, geography = NULL) {
     return(list(valid = TRUE, rows = length(rows),
       missing_values = sum(vapply(rows, function(x) is.null(x$value), logical(1)))))
   }
-  if (!is.character(geography) || length(geography) != 1L || is.na(geography) ||
-      !tolower(geography) %in% c("nj", "tx")) {
-    stop("`geography` must be 'nj' or 'tx' for ID checking.", call. = FALSE)
+  code <- .bloom_state(geography)
+  if (code %in% names(.bloom_fips)) {
+    counties <- bloom_counties(code)
+    allowed <- c(counties$id, counties$geoid)
+    if (any(grepl("^[0-9]{10}$", vapply(rows, `[[`, character(1), "id")))) {
+      allowed <- c(allowed, .bloom_subdivisions(code)$geoid)
+    }
+  } else {
+    allowed <- .bloom_allowed_ids(code)
   }
-  .bloom_match_report(rows, .bloom_allowed_ids(tolower(geography)))
+  .bloom_match_report(rows, allowed)
 }

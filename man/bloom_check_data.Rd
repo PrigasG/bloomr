@@ -13,7 +13,7 @@ bloom_check_data(data, key = "geoid", value, geography = NULL)
 
 \item{value}{Numeric column name.}
 
-\item{geography}{Optional `"nj"` or `"tx"` for checking ID matches.}
+\item{geography}{Optional state code or name from bloom_states(). Census states require sf and a first-use download.}
 }
 \value{
 A list with `valid`, `rows`, `missing_values`, and, when

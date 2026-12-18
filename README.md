@@ -42,9 +42,37 @@ library(bloomr)
 bloom_map()
 ```
 
-Click the map or focus it and press **Enter** to bloom counties. Select a county, then double-click it, press **Enter** again, or choose **Explore** to see smaller areas. Drag an area to move it, hover to see its name, or use **Back** to return.
+Click the parent shape or focus it and press **Enter** to bloom counties. Select a county, then double-click its shape, press **Enter** again, or choose **Explore** to see smaller areas. Local areas bloom from the county's current expanded or dragged position by default. Double-click a shape at the deepest level, or use **Back**, to return one level. Clicks and double-clicks in the gaps between shapes do not bloom or return. Drag an area to move it or hover to see its name.
 
-New Jersey (`"nj"`, the default) and Texas (`"tx"`) are included as ready-to-use examples. You can also use your own polygon boundaries with `sf` or GeoJSON.
+If origin dots obscure small areas, uncheck **Origin dots** in the map's **Display** menu. To start without dots, use `bloom_map(dots = FALSE)`. Dotted connectors can be controlled separately with `connectors = FALSE`.
+
+New Jersey (`"nj"`, the default) and Texas (`"tx"`) are included as ready-to-use examples. You can also supply polygons as an `sf` object, GeoJSON, Shapefile (.shp with its companion files), or single-layer GeoPackage (.gpkg). For a multi-layer file, select a layer with `sf::st_read()` first.
+
+### State maps in the development version
+
+The development version adds 30 states to NJ and TX. Install `sf` for the additional maps.
+
+``` r
+bloom_states()
+bloom_counties("ca")
+bloom_map("ca", view = "state_county", bloom_areas = "los-angeles",
+          bloom_color = "#F97316")
+bloom_map("California", view = "county_local", county = "06037")
+bloom_map("pa")  # Explore both levels
+```
+
+Use the county ID or five-digit GEOID shown by `bloom_counties()`. Keep GEOIDs as text to preserve leading zeros. Local areas use ten-digit Census county subdivision GEOIDs. In California, these areas are statistical divisions and can differ from city boundaries. For exact municipal limits, supply your own polygons.
+
+The new states use [2024 Census cartographic boundaries](https://www.census.gov/geographies/mapping-files/2024/geo/carto-boundary-file.html) at 1:500,000 scale. R downloads national counties, the national state file for statewide views, and a state subdivision file for local views. Each widget embeds the boundaries it needs. The browser makes no Census requests. For faster first loads on restricted networks, populate a persistent cache on a connected machine and copy it to the destination.
+
+``` r
+options(bloomr.cache_dir = tools::R_user_dir("bloomr", "cache"))
+bloom_map("ca")  # Populate the cache for all California views
+```
+
+Without this option the cache lasts for the R session. Use `state_county` for smaller widgets when subdivisions are unnecessary.
+
+### Choosing a view
 
 To show just one transition, use `bloom_map("nj", view = "state_county")` or `bloom_map("nj", view = "county_local", county = "bergen")`. See the [state-to-county](https://github.com/PrigasG/bloomr/blob/master/inst/examples/state-to-county.R) and [county-to-municipality](https://github.com/PrigasG/bloomr/blob/master/inst/examples/county-to-municipality.R) examples.
 
@@ -138,36 +166,17 @@ shinyApp(ui, server)
 
 Read `input$map_selected` to connect selections to tables, charts, and other outputs. Use `bloom_update_data()` to update indicators without resetting the map. See [Using Bloom in Shiny](https://prigasg.github.io/bloomr/articles/using-in-shiny.html).
 
-For a map where municipalities open around a county after it has expanded or been dragged, set `local_origin = "expanded"` in `bloom_map()`:
+By default, municipalities and subdivisions open around the county's current expanded or dragged position:
 
 ``` r
 output$map <- renderBloom({
-  bloom_map("nj", local_origin = "expanded")
+  bloom_map("nj")
 })
 ```
 
-The default is `"original"`. With `controls = TRUE`, users can also choose **Display > Bloom from expanded parent** before opening the local view. Origin dots and connectors remain available with either setting.
+Set `local_origin = "original"` to start them at the county's geographic position instead. With `controls = TRUE`, users can also change **Display \> Bloom from expanded parent** before opening the local view. Origin dots and connectors remain available with either setting.
 
-To replace the browser's rectangular keyboard focus outline on map shapes with a blue outline following each shape, add this CSS to your Shiny UI's `tags$head()`:
-
-``` r
-tags$style(HTML("
-  .bloomr-widget .bloomr-parent:focus,
-  .bloomr-widget .bloomr-county:focus,
-  .bloomr-widget .bloomr-local:focus {
-    outline: none !important;
-  }
-
-  .bloomr-widget .bloomr-parent:focus-visible,
-  .bloomr-widget .bloomr-county:focus-visible,
-  .bloomr-widget .bloomr-local:focus-visible {
-    stroke: #2563eb !important;
-    stroke-width: 3px !important;
-  }
-"))
-```
-
-This is application CSS, not a `bloom_map()` argument. It affects only shapes inside the Bloom widget; buttons and other controls keep their focus indicators. The same approach works with custom `sf` geography.
+Keyboard focus follows each map shape without a rectangular outline. Buttons and other controls retain their focus indicators.
 
 Bloom also works beside `ggplot2` and Plotly. [Try the example dashboard](https://github.com/PrigasG/bloomr/blob/master/inst/examples/coexisting-plots/app.R) to see one map selection highlight both charts. After installing the optional chart packages, run it with:
 
@@ -250,7 +259,7 @@ Light mode, tooltips, and smooth animations are on by default. Map labels are hi
 | `connectors` | `TRUE` | Link expanded areas to their origins |
 | `overview_boundaries` | `TRUE` | Show county lines on the original state map |
 | `local_boundaries` | `TRUE` | Show municipality or subdivision lines in the county |
-| `local_origin` | `"original"` | Bloom local areas from the original or expanded parent location |
+| `local_origin` | `"expanded"` | Bloom local areas from the expanded or original parent location |
 | `draggable` | `TRUE` | Move expanded areas |
 | `duration` | `470` | Animation duration in milliseconds |
 | `value_label` | Value column name | Legend title |
@@ -259,13 +268,13 @@ Light mode, tooltips, and smooth animations are on by default. Map labels are hi
 | `tooltip_data` | `NULL` | Optional separate data frame for tooltip details |
 | `portable` | `FALSE` | Embed geography for standalone HTML files |
 
-To expand smaller areas from the parent's *expanded* position, instead of its original location:
+To expand smaller areas from the parent's original geographic position:
 
 ``` r
-bloom_map(local_origin = "expanded")
+bloom_map(local_origin = "original")
 ```
 
-With `controls = TRUE`, the **Display** menu also has **Bloom from expanded parent**. This keeps the parent boundaries, origin dots, and dotted lines together, even when the parent has been dragged. The original position remains the default.
+With `controls = TRUE`, the **Display** menu also has **Bloom from expanded parent**. This keeps the parent boundaries, origin dots, and dotted lines together, even when the parent has been dragged. The expanded position is the default.
 
 For example, show only two county labels while leaving hover tooltips available everywhere:
 

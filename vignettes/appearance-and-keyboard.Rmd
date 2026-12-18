@@ -121,11 +121,11 @@ bloom_map(local_boundaries = FALSE)
 
 ## Choose where local areas bloom
 
-By default, local areas bloom from the original position of their parent. To
-start at the parent's current expanded (or dragged) location instead:
+By default, local areas bloom from their parent's current expanded (or dragged)
+position. To start at the original geographic location instead:
 
 ```{r, eval=FALSE}
-bloom_map(local_origin = "expanded")
+bloom_map(local_origin = "original")
 ```
 
 With `controls = TRUE`, you can also switch **Bloom from expanded parent** in the **Display** menu

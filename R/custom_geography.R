@@ -7,9 +7,9 @@
   if (inherits(geography, "sf")) {
     features <- geography
   } else {
-    if (!file.exists(geography)) stop("GeoJSON file not found: ", geography, call. = FALSE)
+    if (!file.exists(geography)) stop("spatial file not found: ", geography, call. = FALSE)
     features <- tryCatch(sf::st_read(geography, quiet = TRUE), error = function(e) {
-      stop("Could not read the GeoJSON file: ", conditionMessage(e), call. = FALSE)
+      stop("Could not read the spatial file: ", conditionMessage(e), call. = FALSE)
     })
   }
   if (!inherits(features, "sf") || !nrow(features)) {
@@ -60,20 +60,21 @@
     stop("Could not create the overall map outline: ", conditionMessage(e), call. = FALSE)
   })
   root_sf <- sf::st_sf(id = "root", name = "Map", geometry = sf::st_sfc(all_geom, crs = 4326))
-  # GDAL serializes geometry rings with correct GeoJSON nesting and coordinates.
-  as_collection <- function(x) {
-    file <- tempfile(fileext = ".geojson")
-    on.exit(unlink(file), add = TRUE)
-    sf::st_write(x, file, driver = "GeoJSON", quiet = TRUE)
-    paste(readLines(file, warn = FALSE, encoding = "UTF-8"), collapse = "\n")
-  }
   # Keep GeoJSON as text until the browser parses it. This preserves even
   # single-feature arrays and single-ring polygons in htmlwidgets JSON.
   locals <- stats::setNames(lapply(unique_parents, function(p) {
-    as_collection(children[which(parents == p), , drop = FALSE])
+    .bloom_geojson(children[which(parents == p), , drop = FALSE])
   }), unique_parents)
-  geometry <- list(state = as_collection(root_sf), counties = as_collection(parent_sf), local = locals)
+  geometry <- list(state = .bloom_geojson(root_sf), counties = .bloom_geojson(parent_sf), local = locals)
   attr(geometry, "meta") <- list(name = "Custom map", countyLabel = "regions",
                                   localLabel = "areas", root = "", state = "", counties = "")
   geometry
+}
+
+# GDAL serializes geometry rings with correct GeoJSON nesting and coordinates.
+.bloom_geojson <- function(x) {
+  file <- tempfile(fileext = ".geojson")
+  on.exit(unlink(file), add = TRUE)
+  sf::st_write(sf::st_transform(x, 4326), file, layer = "areas", driver = "GeoJSON", quiet = TRUE)
+  paste(readLines(file, warn = FALSE, encoding = "UTF-8"), collapse = "\n")
 }
