@@ -1,9 +1,12 @@
 """Focused regression tests for optional fixed outlines and area labels."""
 import json
+import os
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 
 root = Path(__file__).resolve().parents[2]
+chrome = (Path(r'C:\Program Files\Google\Chrome\Application\chrome.exe')
+          if os.name == 'nt' else Path('/usr/bin/chromium'))
 asset = root / 'inst/htmlwidgets/lib/bloomr-geo/data'
 js = (root / 'inst/htmlwidgets/lib/bloomr/bloom-core.js').read_text()
 css = (root / 'inst/htmlwidgets/lib/bloomr/bloom.css').read_text()
@@ -15,7 +18,7 @@ fixture = {
 }
 
 with sync_playwright() as playwright:
-    browser = playwright.chromium.launch(headless=True, executable_path='/usr/bin/chromium',
+    browser = playwright.chromium.launch(headless=True, **({'executable_path': str(chrome)} if chrome.exists() else {}),
         args=['--no-sandbox', '--disable-dev-shm-usage'])
     page = browser.new_page(viewport={'width': 1150, 'height': 800})
     errors = []
@@ -24,7 +27,7 @@ with sync_playwright() as playwright:
     page.add_style_tag(content=css)
     page.add_script_tag(content=js)
     page.evaluate('''geo => new Bloomr.Map(document.querySelector('#map'), {
-      geography: 'nj', inlineGeometry: geo, duration: 0, labelAreas: ['bergen'], labels: 'none'
+      controls: true, geography: 'nj', inlineGeometry: geo, duration: 0, labelAreas: ['bergen'], labels: 'none'
     })''', fixture)
     page.wait_for_function('Bloomr.instances.get("map").ready')
     assert page.locator('.bloomr-overview-reference').count() == 21

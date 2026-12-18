@@ -2,10 +2,13 @@
    Requires Python playwright and chromium. Uses bundled actual GeoJSON inline.
 """
 import json
+import os
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 
 root = Path(__file__).resolve().parents[2]
+chrome = (Path(r'C:\Program Files\Google\Chrome\Application\chrome.exe')
+          if os.name == 'nt' else Path('/usr/bin/chromium'))
 geo = root / 'inst/htmlwidgets/lib/bloomr-geo/data'
 js = (root / 'inst/htmlwidgets/lib/bloomr/bloom-core.js').read_text()
 css = (root / 'inst/htmlwidgets/lib/bloomr/bloom.css').read_text()
@@ -26,7 +29,7 @@ def run_case(browser, state, theme):
        'local': {'bergen':load('municipalities/bergen.geojson')} if nj else {'anderson':load('tx/municipalities/anderson.geojson')}
     }
     page.evaluate('''(p) => {new Bloomr.Map(document.getElementById('map'), {
-       geography:p.geography,theme:p.theme,inlineGeometry:p.geometry,duration:0
+       geography:p.geography,theme:p.theme,controls:true,inlineGeometry:p.geometry,duration:0
     });}''', {'geography':state, 'theme':theme, 'geometry': fixture})
     page.wait_for_function('document.querySelector(".bloomr-status").textContent.includes("ready")', timeout=30000)
     assert page.locator('.bloomr-county').count() == (21 if nj else 254)
@@ -56,7 +59,7 @@ def run_case(browser, state, theme):
     page.close()
 
 with sync_playwright() as playwright:
-    browser = playwright.chromium.launch(headless=True,executable_path='/usr/bin/chromium',args=['--no-sandbox','--disable-dev-shm-usage'])
+    browser = playwright.chromium.launch(headless=True,**({'executable_path': str(chrome)} if chrome.exists() else {}),args=['--no-sandbox','--disable-dev-shm-usage'])
     run_case(browser,'nj','light')
     run_case(browser,'tx','dark')
     # Two widgets must not share state or mutate the host page theme.

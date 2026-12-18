@@ -2,10 +2,13 @@
 Run: python tests/browser/test_svg_export.py
 """
 import json
+import os
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 
 root = Path(__file__).resolve().parents[2]
+chrome = (Path(r'C:\Program Files\Google\Chrome\Application\chrome.exe')
+          if os.name == 'nt' else Path('/usr/bin/chromium'))
 geo = root / 'inst/htmlwidgets/lib/bloomr-geo/data'
 read = lambda name: json.loads((geo/name).read_text())
 fixture = {
@@ -14,7 +17,7 @@ fixture = {
     'local': {'bergen': read('municipalities/bergen.geojson')}
 }
 with sync_playwright() as p:
-    browser = p.chromium.launch(headless=True, executable_path='/usr/bin/chromium', args=['--no-sandbox','--disable-dev-shm-usage'])
+    browser = p.chromium.launch(headless=True, **({'executable_path': str(chrome)} if chrome.exists() else {}), args=['--no-sandbox','--disable-dev-shm-usage'])
     page = browser.new_page(accept_downloads=True, viewport={'width': 1024, 'height': 780})
     errors = []
     page.on('pageerror', lambda error: errors.append(str(error)))
@@ -22,7 +25,7 @@ with sync_playwright() as p:
     page.add_style_tag(content=(root/'inst/htmlwidgets/lib/bloomr/bloom.css').read_text())
     page.add_script_tag(content=(root/'inst/htmlwidgets/lib/bloomr/bloom-core.js').read_text())
     page.evaluate('''(geometry) => new Bloomr.Map(document.querySelector('#map'), {
-       inlineGeometry:geometry, geography:'nj', duration:0
+       controls:true, inlineGeometry:geometry, geography:'nj', duration:0
     })''',fixture)
     page.wait_for_function('Bloomr.instances.get("map").ready')
     page.evaluate('Bloomr.instances.get("map").expandCounties()')

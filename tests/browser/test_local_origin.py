@@ -2,10 +2,13 @@
 Run: python tests/browser/test_local_origin.py
 """
 import json
+import os
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 
 root = Path(__file__).resolve().parents[2]
+chrome = (Path(r'C:\Program Files\Google\Chrome\Application\chrome.exe')
+          if os.name == 'nt' else Path('/usr/bin/chromium'))
 geo = root / 'inst/htmlwidgets/lib/bloomr-geo/data'
 js = (root / 'inst/htmlwidgets/lib/bloomr/bloom-core.js').read_text()
 css = (root / 'inst/htmlwidgets/lib/bloomr/bloom.css').read_text()
@@ -13,7 +16,7 @@ css = (root / 'inst/htmlwidgets/lib/bloomr/bloom.css').read_text()
 def read(name): return json.loads((geo / name).read_text())
 
 def run_case(page, state, county, mode, manual=None, via_display=False):
-    opts = {"geography": state, "localOrigin": mode, "duration": 0,
+    opts = {"controls": via_display, "geography": state, "localOrigin": mode, "duration": 0,
         "inlineGeometry": {"state": read('tx/state.geojson' if state == 'tx' else 'nj_state.geojson'),
                            "counties": read('tx/counties.geojson' if state == 'tx' else 'nj_counties.geojson'),
                            "local": {county: read(('tx/' if state == 'tx' else '') + f'municipalities/{county}.geojson')}}}
@@ -63,7 +66,7 @@ def run_case(page, state, county, mode, manual=None, via_display=False):
     print(state,county,mode,'manual=',bool(manual),'via_display=',via_display,'PASS')
 
 with sync_playwright() as p:
-    browser = p.chromium.launch(headless=True,executable_path='/usr/bin/chromium',args=['--no-sandbox','--disable-dev-shm-usage'])
+    browser = p.chromium.launch(headless=True,**({'executable_path': str(chrome)} if chrome.exists() else {}),args=['--no-sandbox','--disable-dev-shm-usage'])
     page=browser.new_page(viewport={'width':1120,'height':900},reduced_motion='reduce')
     errors=[]; page.on('pageerror',lambda e: errors.append(str(e)))
     page.set_content('<div id="map" style="width:900px;height:700px"></div>')
