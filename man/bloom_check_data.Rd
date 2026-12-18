@@ -4,7 +4,17 @@
 \alias{bloom_check_data}
 \title{Check numeric data and geographic identifiers}
 \usage{
-bloom_check_data(data, key = "geoid", value, geography = NULL)
+bloom_check_data(
+  data,
+  key = "geoid",
+  value,
+  geography = NULL,
+  view = c("full", "state_county", "county_local"),
+  county = NULL,
+  parent = NULL,
+  id = "id",
+  label = "name"
+)
 }
 \arguments{
 \item{data}{Data frame with geographic identifiers and values.}
@@ -13,11 +23,24 @@ bloom_check_data(data, key = "geoid", value, geography = NULL)
 
 \item{value}{Numeric column name.}
 
-\item{geography}{Optional `"nj"` or `"tx"` for checking ID matches.}
+\item{geography}{Optional \code{"nj"}, \code{"tx"}, an \code{sf} object, or a GeoJSON path
+for checking ID matches.}
+
+\item{view}{Optional view scope: \code{"full"} (default), \code{"state_county"}, or
+\code{"county_local"}.}
+
+\item{county}{Optional county ID or GEOID when \code{view = "county_local"}.}
+
+\item{parent}{Optional parent column name when \code{geography} is a custom \code{sf}
+or GeoJSON file.}
+
+\item{id}{Area identifier column name for custom geography (default \code{"id"}).}
+
+\item{label}{Area label column name for custom geography (default \code{"name"}).}
 }
 \value{
-A list with `valid`, `rows`, `missing_values`, and, when
-  geography is given, `matched`, `unmatched`, and `unmatched_ids`.
+A list with \code{valid}, \code{rows}, \code{missing_values}, and, when
+geography is given, \code{matched}, \code{unmatched}, and \code{unmatched_ids}.
 }
 \description{
 Check numeric data and geographic identifiers

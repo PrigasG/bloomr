@@ -42,7 +42,12 @@ bloomProxy <- function(outputId, session = shiny::getDefaultReactiveDomain()) {
 #' @param id Geographic identifier, such as `"bergen"` or `"34003"`.
 #' @return Invisibly returns `proxy` after sending the selection command.
 #' @export
-bloom_select <- function(proxy, id) .bloom_command(proxy, "select", list(id = as.character(id)))
+bloom_select <- function(proxy, id) {
+  if (is.null(id) || length(id) != 1L || is.na(id) || !nzchar(trimws(as.character(id)))) {
+    stop("`id` must be one nonempty geographic identifier.", call. = FALSE)
+  }
+  .bloom_command(proxy, "select", list(id = trimws(as.character(id))))
+}
 
 #' Expand the state or the selected county
 #' @param proxy Result of `bloomProxy()`.
@@ -66,11 +71,15 @@ bloom_expand <- function(proxy, level = c("county", "local")) {
 #'   `NULL`). Useful when switching the indicator in a running dashboard.
 #' @param value_suffix Optional new unit suffix, such as `"%"` or
 #'   `" people/mi2"`; `NULL` preserves the current suffix.
+#' @param colors Optional [bloom_palette()] specification (or palette shorthand)
+#'   to update the color scale and limits alongside the data. When `NULL`
+#'   (default), the map's existing palette and any fixed `limits` are preserved.
 #' @return Invisibly returns `proxy` after sending the updated data.
 #' @export
 bloom_update_data <- function(proxy, data, key = "geoid", value,
                               tooltip_fields = NULL, tooltip_data = NULL,
-                              value_label = NULL, value_suffix = NULL) {
+                              value_label = NULL, value_suffix = NULL,
+                              colors = NULL) {
   if (!is.null(tooltip_data) && is.null(tooltip_fields)) {
     stop("Set `tooltip_fields` when providing `tooltip_data`.", call. = FALSE)
   }
@@ -86,6 +95,9 @@ bloom_update_data <- function(proxy, data, key = "geoid", value,
       stop("`value_suffix` must be one text string.", call. = FALSE)
     }
     args$valueSuffix <- value_suffix
+  }
+  if (!is.null(colors)) {
+    args$palette <- .bloom_as_palette(colors)
   }
   if (!is.null(tooltip_fields)) {
     args$tooltipRows <- .bloom_tooltip_rows(

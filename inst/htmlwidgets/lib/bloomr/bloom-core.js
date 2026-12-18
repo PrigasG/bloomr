@@ -4,10 +4,16 @@
   "use strict";
   const NS = "http://www.w3.org/2000/svg";
   const WIDTH = 1000, HEIGHT = 720, EDGE_PADDING = 22;
+  const MAX_PENDING_PER_ID = 50;
   const instances = new Map();
+  const pendingById = new Map();
   const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, n));
   const finite = n => Number.isFinite(n);
   const add = (a, b) => ({ x: (a?.x || 0) + (b?.x || 0), y: (a?.y || 0) + (b?.y || 0) });
+  const singularLabel = word => ({
+    counties: "county", municipalities: "municipality",
+    subdivisions: "subdivision", regions: "region", areas: "area"
+  })[word] || String(word || "area").replace(/s$/, "");
   const elem = (tag, cls, parent) => {
     const e = document.createElementNS(NS, tag);
     if (cls) e.setAttribute("class", cls);
@@ -21,10 +27,63 @@
     if (parent) parent.appendChild(e);
     return e;
   };
+  const normalizeHex = color => {
+    const s = String(color || "").trim();
+    if (/^#[0-9a-fA-F]{3}$/.test(s)) {
+      return `#${s[1]}${s[1]}${s[2]}${s[2]}${s[3]}${s[3]}`.toUpperCase();
+    }
+    return s.toUpperCase();
+  };
   const hexMix = (first, second, t) => {
-    const a = first.replace("#", ""), b = second.replace("#", "");
-    const hex = i => Math.round(parseInt(a.slice(i, i + 2), 16) * (1 - t) + parseInt(b.slice(i, i + 2), 16) * t).toString(16).padStart(2, "0");
+    const a = normalizeHex(first).replace("#", ""), b = normalizeHex(second).replace("#", "");
+    const u = clamp(t, 0, 1);
+    const hex = i => Math.round(parseInt(a.slice(i, i + 2), 16) * (1 - u) + parseInt(b.slice(i, i + 2), 16) * u).toString(16).padStart(2, "0");
     return `#${hex(0)}${hex(2)}${hex(4)}`;
+  };
+  const interpolateStops = (stops, t) => {
+    if (!Array.isArray(stops) || !stops.length) return "#BFDBFE";
+    if (stops.length === 1) return normalizeHex(stops[0]);
+    const u = clamp(t, 0, 1) * (stops.length - 1);
+    const idx = Math.min(stops.length - 2, Math.floor(u));
+    return hexMix(stops[idx], stops[idx + 1], u - idx);
+  };
+  const buildCssGradient = (stops, midpointPct = null) => {
+    const list = (Array.isArray(stops) && stops.length >= 2 ? stops : ["#BFDBFE", "#155E75"]).map(normalizeHex);
+    if (midpointPct == null || !finite(midpointPct)) {
+      return `linear-gradient(to right, ${list.join(", ")})`;
+    }
+    const mid = clamp(midpointPct, 0, 100);
+    // Sample along normalized t in [0, 1], placing t = 0.5 at mid%.
+    const samples = [0, 0.125, 0.25, 0.375, 0.5, 0.625, 0.75, 0.875, 1];
+    const cssStops = samples.map(t => {
+      const pct = t <= 0.5 ? (t / 0.5) * mid : mid + ((t - 0.5) / 0.5) * (100 - mid);
+      return `${interpolateStops(list, t)} ${pct.toFixed(2)}%`;
+    });
+    return `linear-gradient(to right, ${cssStops.join(", ")})`;
+  };
+  const pushCoalesced = (queue, item) => {
+    const last = queue.length ? queue[queue.length - 1] : null;
+    if (last && last.command === item.command && (item.command === "bloom" || item.command === "data")) {
+      last.args = Object.assign({}, last.args || {}, item.args || {});
+      return;
+    }
+    if (queue.length >= MAX_PENDING_PER_ID) queue.shift();
+    queue.push(item);
+  };
+  const dispatchShinyCommand = message => {
+    if (!message || !message.id || !message.command) return;
+    const args = message.args || {};
+    const instance = instances.get(message.id);
+    if (instance) {
+      instance.enqueueCommand(message.command, args);
+      return;
+    }
+    let queue = pendingById.get(message.id);
+    if (!queue) {
+      queue = [];
+      pendingById.set(message.id, queue);
+    }
+    pushCoalesced(queue, { command: message.command, args });
   };
   // Mercator projection with a consistent geographic resting area.
   const merc = xy => {
@@ -268,15 +327,20 @@
   class BloomMap {
     constructor(el, config) {
       this.el = el;
-      this.config = Object.assign({ geography: "nj", theme: "light", preset: "dashboard", appearance: "seamless", controls: false, dots: true, connectors: true,
+      this.config = Object.assign({ geography: "nj", theme: "light", preset: "dashboard", appearance: "seamless", controls: false,
+        initialState: "collapsed", dots: true, connectors: true,
         overviewBoundaries: true, localBoundaries: true, localOrigin: "original", labels: "none", labelAreas: [],
+        colorMode: "data", palette: null,
         draggable: true, duration: 470, showLegend: true, mapZoom: 1, bloomSpread: 1, bloomScale: 1 }, config || {});
       if (this.config.bloomAreas != null && !Array.isArray(this.config.bloomAreas)) {
         this.config.bloomAreas = [this.config.bloomAreas];
       }
       this.config.labels = ["none", "selected", "all", "custom"].includes(this.config.labels) ? this.config.labels : "none";
       this.config.localOrigin = this.config.localOrigin === "expanded" ? "expanded" : "original";
+      this.config.colorMode = this.config.colorMode === "override" ? "override" : "data";
+      this.config.initialState = this.config.initialState === "expanded" ? "expanded" : "collapsed";
       this.visualStyle = this.config.style || {};
+      this.styleProperties = [];
       // Geographic IDs are kept as strings, including leading zeros.
       const initialLabels = this.config.labelAreas;
       this.pinnedLabels = new Set((Array.isArray(initialLabels) ? initialLabels :
@@ -286,9 +350,16 @@
       this.id = el.id || `bloomr-${Math.random().toString(36).slice(2)}`;
       this.manualCounty = new Map(); this.manualLocal = new Map();
       this.counties = []; this.locals = [];
+      this.colorScales = { county: null, local: null };
       this.countyExpanded = false; this.localExpanded = false;
       this.selected = null; this.selectedLocal = null; this.destroyed = false;
-      this.currentAnimation = null; this.drag = null; this.busy = false;
+      this.currentAnimation = null; this.drag = null; this.busy = false; this.loadingLocal = false;
+      this.commandQueue = [];
+      const queuedBeforeMount = pendingById.get(this.id);
+      if (queuedBeforeMount) {
+        this.commandQueue = queuedBeforeMount.slice();
+        pendingById.delete(this.id);
+      }
       this.camera = { k: 1, x: 0, y: 0 };
       this.countyCamera = null;
       this.localBaseShift = { x: 0, y: 0 };
@@ -501,6 +572,8 @@
         this.stateCenter = this.stateInfo.center;
         this.counties = counties.features.slice().sort((a, b) => String(a.properties?.name).localeCompare(String(b.properties?.name))).map(f => this._prepare(f, "county"));
         this._computeCountyOffsets();
+        this._rebuildColorScale("county");
+        this._applyBloomOutlineHighlight();
         this.statePath = elem("path", "bloomr-parent", this.stateLayer);
         this.statePath.setAttribute("d", this.stateInfo.path);
         this.statePath.setAttribute("tabindex", "0");
@@ -510,6 +583,7 @@
         this.statePath.addEventListener("keydown", e => {
           if (e.key === "Enter" || e.key === " ") { e.preventDefault(); this.expandCounties(); }
         });
+        const countyUnit = singularLabel(this.meta.countyLabel);
         this.counties.forEach((f, i) => {
           // The fixed reference is where the county belongs in the state.
           // It never moves with the expanded polygon.
@@ -521,7 +595,7 @@
           f.pathEl.setAttribute("d", f.__path);
           f.pathEl.setAttribute("tabindex", "0");
           f.pathEl.setAttribute("role", "button");
-          f.pathEl.setAttribute("aria-label", `${f.__name}, select county`);
+          f.pathEl.setAttribute("aria-label", `${f.__name}, select ${countyUnit}`);
           f.pathEl.setAttribute("fill", this._color(f, "county", i));
           f.pathEl.addEventListener("pointerenter", e => this._tooltip(e, f));
           f.pathEl.addEventListener("pointermove", e => this._tooltip(e, f));
@@ -537,14 +611,21 @@
           this._makeLabel(f, this.countyLabelLayer);
         });
         this._updateBoundaryVisibility();
-        this._render(0);
+        if (this.config.initialState === "expanded") {
+          this.countyExpanded = true;
+          this._setMovedClasses(this.counties, true);
+          this._render(1);
+          this.status.textContent = `${this.counties.length} ${this.meta.countyLabel} expanded.`;
+        } else {
+          this._render(0);
+          this.status.textContent = `${this.meta.name} ready. Click the map or press Enter to bloom ${this.meta.countyLabel}.`;
+        }
         this._updateLabels();
         this._updateLegend();
         this.ready = true;
         this._syncKeyboardFocus();
-        this.status.textContent = `${this.meta.name} ready. Click the map or press Enter to bloom ${this.meta.countyLabel}.`;
         this._refreshToolbar();
-        this._applyPendingBloomOptions();
+        this._drainCommandQueue();
       } catch (error) {
         if (!this.destroyed) {
           this.status.textContent = error.message || "Map initialization failed.";
@@ -591,9 +672,9 @@
         updates[key] = value;
       }
       if (!Object.keys(updates).length) return;
-      if (!this.ready || this.busy || this.drag ||
+      if (!this.ready || this.busy || this.loadingLocal || this.drag ||
           (this.localExpanded && !this.locals.length)) {
-        this.pendingBloomOptions = { ...(this.pendingBloomOptions || {}), ...updates };
+        pushCoalesced(this.commandQueue, { command: "bloom", args: updates });
         return;
       }
       const previousScale = Number(this.config.bloomScale) || 1;
@@ -666,20 +747,179 @@
     _setMovedClasses(features, expanded) {
       features.forEach(f => f.pathEl?.classList.toggle("bloomr-moved", expanded && f.__bloom !== false));
     }
-    _color(f, level, index) {
-      if (level === "county" && f.__bloom && this.config.bloomColor) return this.config.bloomColor;
-      const key = this.values.has(f.__geoid) ? f.__geoid : f.__id;
-      const matchesLevel = (level === "county" ? this.counties : this.locals).some(item => this.values.has(item.__geoid) || this.values.has(item.__id));
-      if (matchesLevel) {
-        const entry = this.values.get(key);
-        if (entry === null || !finite(entry)) return "#CBD5E1";
-        const finiteValues = (level === "county" ? this.counties : this.locals)
-          .map(item => this.values.get(this.values.has(item.__geoid) ? item.__geoid : item.__id)).filter(finite);
-        const min = Math.min(...finiteValues), max = Math.max(...finiteValues);
-        return hexMix("#BFDBFE", "#155E75", min === max ? .55 : clamp((entry - min) / (max - min), 0, 1));
+    _isDark() {
+      return this.el?.dataset?.bloomTheme === "dark" || this.config.theme === "dark";
+    }
+    _applyBloomOutlineHighlight() {
+      if (!this.el) return;
+      const scale = this.colorScales?.county;
+      const useOutline = Boolean(
+        this.config.bloomColor &&
+        this.config.colorMode !== "override" &&
+        scale && scale.hasData &&
+        !this.visualStyle?.bloom_outline_color
+      );
+      if (useOutline) {
+        this.el.style.setProperty("--bloom-bloom-outline-color", normalizeHex(this.config.bloomColor));
+        if (!this.styleProperties.includes("--bloom-bloom-outline-color")) {
+          this.styleProperties.push("--bloom-bloom-outline-color");
+        }
+        if (this.visualStyle?.bloom_outline_width === undefined) {
+          this.el.style.setProperty("--bloom-bloom-outline-width", "2.4px");
+          if (!this.styleProperties.includes("--bloom-bloom-outline-width")) {
+            this.styleProperties.push("--bloom-bloom-outline-width");
+          }
+        }
+      } else {
+        if (!this.visualStyle?.bloom_outline_color) {
+          this.el.style.removeProperty("--bloom-bloom-outline-color");
+        }
+        if (this.visualStyle?.bloom_outline_width === undefined) {
+          this.el.style.removeProperty("--bloom-bloom-outline-width");
+        }
       }
-      if (level === "local") return hexMix("#A7D7F1", "#2B6DB1", index / Math.max(1, this.locals.length - 1));
-      return hexMix("#8FB8E8", "#2D9C9D", index / Math.max(1, this.counties.length - 1));
+    }
+    _featureValue(f) {
+      const key = this.values.has(f.__geoid) ? f.__geoid : f.__id;
+      return this.values.has(key) ? this.values.get(key) : undefined;
+    }
+    // Precompute the numeric color scale and domain once per level instead of
+    // rescanning every feature inside _color().
+    _rebuildColorScale(level) {
+      if (!this.colorScales) this.colorScales = { county: null, local: null };
+      const features = level === "county" ? (this.counties || []) : (this.locals || []);
+      const hasData = features.some(item => this.values.has(item.__geoid) || this.values.has(item.__id));
+      const bloomColor = level === "county" && this.config.bloomColor ? normalizeHex(this.config.bloomColor) : null;
+      const colorMode = this.config.colorMode === "override" ? "override" : "data";
+      const isOverridden = f => Boolean(bloomColor && colorMode === "override" && f.__bloom !== false);
+      const p = this.config.palette || {};
+      const stops = Array.isArray(p.stops) && p.stops.length >= 2 ? p.stops.map(normalizeHex) : ["#BFDBFE", "#155E75"];
+      const naColor = p.naColor ? normalizeHex(p.naColor) : (this._isDark() ? "#334155" : "#CBD5E1");
+      const naLabel = p.naLabel || "No data";
+      const oob = p.oob === "na" ? "na" : "clamp";
+
+      if (!hasData) {
+        const scale = {
+          hasData: false, bloomColor, colorMode, stops, naColor, naLabel, oob,
+          allOverridden: false, hasOverrideHighlight: false, hasMissing: false,
+          domain: null, midpoint: null, midpointPct: null, bins: null,
+          colorFor: (f, index) => {
+            if (bloomColor && f.__bloom !== false) return bloomColor;
+            if (level === "local") return hexMix("#A7D7F1", "#2B6DB1", index / Math.max(1, features.length - 1));
+            return hexMix("#8FB8E8", "#2D9C9D", index / Math.max(1, features.length - 1));
+          }
+        };
+        this.colorScales[level] = scale;
+        return scale;
+      }
+
+      const dataFeatures = features.filter(f => !isOverridden(f));
+      const hasOverrideHighlight = Boolean(bloomColor && colorMode === "override" && dataFeatures.length < features.length);
+      if (!dataFeatures.length) {
+        const scale = {
+          hasData: true, bloomColor, colorMode, stops, naColor, naLabel, oob,
+          allOverridden: true, hasOverrideHighlight: true, hasMissing: false,
+          domain: null, midpoint: null, midpointPct: null, bins: null,
+          colorFor: () => bloomColor
+        };
+        this.colorScales[level] = scale;
+        return scale;
+      }
+
+      const finiteValues = dataFeatures.map(f => this._featureValue(f)).filter(finite);
+      const fixedLimits = Array.isArray(p.limits) && p.limits.length === 2 &&
+        finite(Number(p.limits[0])) && finite(Number(p.limits[1])) &&
+        Number(p.limits[0]) < Number(p.limits[1])
+        ? [Number(p.limits[0]), Number(p.limits[1])] : null;
+      const customBreaks = Array.isArray(p.breaks) && p.breaks.length >= 2
+        ? p.breaks.map(Number) : null;
+
+      let domainMin = null, domainMax = null;
+      if (fixedLimits) {
+        domainMin = fixedLimits[0]; domainMax = fixedLimits[1];
+      } else if (customBreaks) {
+        domainMin = customBreaks[0]; domainMax = customBreaks[customBreaks.length - 1];
+      } else if (finiteValues.length) {
+        domainMin = Math.min(...finiteValues); domainMax = Math.max(...finiteValues);
+      }
+
+      const hasValidDomain = domainMin !== null && domainMax !== null;
+      const rawMid = p.midpoint != null && finite(Number(p.midpoint)) ? Number(p.midpoint) : null;
+      const midpoint = hasValidDomain && rawMid !== null && rawMid > domainMin && rawMid < domainMax ? rawMid : null;
+      const midpointPct = midpoint !== null ? ((midpoint - domainMin) / (domainMax - domainMin)) * 100 : null;
+
+      const mapT = v => {
+        if (domainMin === domainMax) return 0.55;
+        if (midpoint !== null) {
+          return v <= midpoint
+            ? clamp(0.5 * (v - domainMin) / (midpoint - domainMin), 0, 0.5)
+            : clamp(0.5 + 0.5 * (v - midpoint) / (domainMax - midpoint), 0.5, 1);
+        }
+        return clamp((v - domainMin) / (domainMax - domainMin), 0, 1);
+      };
+
+      // Build discrete bins when breaks or nBreaks is specified.
+      let bins = null;
+      let edges = customBreaks;
+      if (!edges && Number.isInteger(p.nBreaks) && p.nBreaks >= 2 && hasValidDomain && domainMin < domainMax) {
+        edges = [];
+        const step = (domainMax - domainMin) / p.nBreaks;
+        for (let i = 0; i <= p.nBreaks; i += 1) edges.push(domainMin + step * i);
+      }
+      if (edges && edges.length >= 2) {
+        const nBins = edges.length - 1;
+        const userLabels = Array.isArray(p.labels) && p.labels.length === nBins ? p.labels : null;
+        bins = [];
+        for (let k = 0; k < nBins; k += 1) {
+          const lo = edges[k], hi = edges[k + 1];
+          const t = midpoint !== null ? mapT((lo + hi) / 2) : (nBins === 1 ? 0.5 : k / (nBins - 1));
+          bins.push({
+            lo, hi,
+            color: interpolateStops(stops, t),
+            label: userLabels ? String(userLabels[k]) : `${this._formatValue(lo)} – ${this._formatValue(hi)}`
+          });
+        }
+      }
+
+      const isMissingValue = v => {
+        if (v === undefined || v === null || !finite(v)) return true;
+        if (!hasValidDomain) return true;
+        if (oob === "na") {
+          const loBound = edges ? edges[0] : (fixedLimits ? domainMin : -Infinity);
+          const hiBound = edges ? edges[edges.length - 1] : (fixedLimits ? domainMax : Infinity);
+          if (v < loBound || v > hiBound) return true;
+        }
+        return false;
+      };
+
+      const hasMissing = dataFeatures.some(f => isMissingValue(this._featureValue(f)));
+
+      const colorFor = f => {
+        if (isOverridden(f)) return bloomColor;
+        const v = this._featureValue(f);
+        if (isMissingValue(v)) return naColor;
+        if (bins) {
+          if (v < edges[0]) return bins[0].color;
+          if (v > edges[edges.length - 1]) return bins[bins.length - 1].color;
+          for (let k = 0; k < bins.length; k += 1) {
+            if (v <= bins[k].hi || k === bins.length - 1) return bins[k].color;
+          }
+        }
+        return interpolateStops(stops, mapT(v));
+      };
+
+      const scale = {
+        hasData: true, bloomColor, colorMode, stops, naColor, naLabel, oob,
+        allOverridden: false, hasOverrideHighlight, hasMissing,
+        domain: hasValidDomain ? [domainMin, domainMax] : null,
+        midpoint, midpointPct, bins, colorFor
+      };
+      this.colorScales[level] = scale;
+      return scale;
+    }
+    _color(f, level, index) {
+      const scale = this.colorScales?.[level] || this._rebuildColorScale(level);
+      return scale.colorFor(f, index);
     }
     _offset(f) {
       if (f.__bloom === false) return { x: 0, y: 0 };
@@ -734,7 +974,7 @@
       if (this.currentAnimation !== null) cancelAnimationFrame(this.currentAnimation);
       const reduced = global.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
       if (reduced || ms <= 0) {
-        onFrame(1, 1); done?.(); this._applyPendingBloomOptions(); return;
+        onFrame(1, 1); done?.(); this._drainCommandQueue(); return;
       }
       this.busy = true; this._refreshToolbar();
       const started = performance.now();
@@ -744,15 +984,20 @@
         onFrame(easing(t), t);
         if (t < 1) this.currentAnimation = requestAnimationFrame(tick);
         else { this.currentAnimation = null; this.busy = false; done?.(); this._refreshToolbar();
-          this._applyPendingBloomOptions(); }
+          this._drainCommandQueue(); }
       };
       this.currentAnimation = requestAnimationFrame(tick);
     }
-    _applyPendingBloomOptions() {
-      if (!this.pendingBloomOptions || !this.ready || this.busy) return;
-      const options = this.pendingBloomOptions;
-      this.pendingBloomOptions = null;
-      this.setBloomOptions(options);
+    enqueueCommand(command, args = {}) {
+      if (this.destroyed) return;
+      pushCoalesced(this.commandQueue, { command, args });
+      this._drainCommandQueue();
+    }
+    _drainCommandQueue() {
+      while (!this.destroyed && this.ready && !this.busy && !this.loadingLocal && !this.drag && this.commandQueue.length) {
+        const next = this.commandQueue.shift();
+        this._executeCommand(next.command, next.args || {});
+      }
     }
     _moveCamera(from, to, t) {
       this.setCamera(from.k + (to.k - from.k) * t,
@@ -797,10 +1042,8 @@
     }
     _updateDisplayHelp() {
       if (!this.displayHelp) return;
-      const singular = word => ({ counties: "county", municipalities: "municipality",
-        subdivisions: "subdivision", regions: "region", areas: "area" })[word] || word.replace(/s$/, "");
-      this.overviewOption.row.querySelector("span").textContent = `Overview: ${singular(this.meta.countyLabel)} lines`;
-      this.localOption.row.querySelector("span").textContent = `Local: ${singular(this.meta.localLabel)} lines`;
+      this.overviewOption.row.querySelector("span").textContent = `Overview: ${singularLabel(this.meta.countyLabel)} lines`;
+      this.localOption.row.querySelector("span").textContent = `Local: ${singularLabel(this.meta.localLabel)} lines`;
       this.overviewOption.row.title = "Show region outlines at their original locations in the map";
       this.localOption.row.title = `Show ${this.meta.localLabel} outlines at their starting locations inside the selected region`;
       this.localOriginOption.row.title = "Start the local bloom where the parent has expanded or been dragged. Leave off to use its original position.";
@@ -874,8 +1117,9 @@
     }
     async expandLocal() {
       if (this.config.maxLevel === "county") return;
-      if (!this.ready || this.busy || !this.countyExpanded || !this.selected || this.localExpanded) return;
+      if (!this.ready || this.busy || this.loadingLocal || !this.countyExpanded || !this.selected || this.localExpanded) return;
       this.localExpanded = true;
+      this.loadingLocal = true;
       this.selected.pathEl.classList.add("bloomr-parent-context");
       this.status.textContent = `Loading ${this.selected.__name} ${this.meta.localLabel}...`;
       this._refreshToolbar();
@@ -884,9 +1128,13 @@
         const inlineLocal = this.config.inlineGeometry?.local?.[this.selected.__id];
         const collection = inlineLocal ? this._readGeometry(inlineLocal) :
           (this.stateId === "custom" ? null : await this._getJSON(relative));
-        if (this.destroyed || !this.localExpanded) return;
+        if (this.destroyed || !this.localExpanded) {
+          this.loadingLocal = false;
+          return;
+        }
         if (!Array.isArray(collection?.features)) throw Error("Local-area boundaries could not be loaded.");
         this.locals = collection.features.map(f => this._prepare(f, "local"));
+        this._rebuildColorScale("local");
         // Move the complete local geography as one unit. Keep its own bloom
         // offsets unchanged so collision spacing and drag offsets are stable.
         this.localBaseShift = this.config.localOrigin === "expanded"
@@ -896,6 +1144,7 @@
         this.localRefLayer.replaceChildren(); this.localLineLayer.replaceChildren();
         this.localDotLayer.replaceChildren(); this.localShapeLayer.replaceChildren();
         this.localLabelLayer.replaceChildren();
+        const localUnit = singularLabel(this.meta.localLabel);
         this.locals.forEach((f, i) => {
           const line = elem("path", "bloomr-local-reference", this.localRefLayer);
           line.setAttribute("d", f.__path);
@@ -905,7 +1154,7 @@
           f.pathEl.setAttribute("d", f.__path);
           f.pathEl.setAttribute("fill", this._color(f, "local", i));
           f.pathEl.setAttribute("role", "button");
-          f.pathEl.setAttribute("aria-label", f.__name + ", select local area");
+          f.pathEl.setAttribute("aria-label", `${f.__name}, select ${localUnit}`);
           f.pathEl.setAttribute("tabindex", "0");
           f.pathEl.addEventListener("pointerenter", e => this._tooltip(e, f));
           f.pathEl.addEventListener("pointermove", e => this._tooltip(e, f));
@@ -924,6 +1173,7 @@
         this._updateLabels();
         this.countyCamera = { ...this.camera };
         const localCamera = this._localCamera();
+        this.loadingLocal = false;
         this._animate(this.config.duration, (t, raw) => {
           this.locals.forEach(f => this._renderNode(f, t));
           const q = easeInOut(raw);
@@ -936,13 +1186,14 @@
           this.status.textContent = `${this.selected.__name}: ${this.locals.length} ${this.meta.localLabel} expanded.`;
         });
       } catch (error) {
+        this.loadingLocal = false;
         this.localExpanded = false;
         this.selected?.pathEl.classList.remove("bloomr-parent-context");
         this.localBaseShift = { x: 0, y: 0 };
         this._positionLocalLayers();
         this.status.textContent = error.message || "Unable to load local geography.";
         this._refreshToolbar();
-        this._applyPendingBloomOptions();
+        this._drainCommandQueue();
       }
     }
     // All local layers share one translation, including the fixed origin
@@ -1154,7 +1405,7 @@
         if (!d || d.feature !== f || d.pointerId !== e.pointerId) return;
         d.finished = true;
         this.drag = null;
-        this._applyPendingBloomOptions();
+        this._drainCommandQueue();
         if (d.moved) {
           // Suppress the click immediately following an actual drag.
           f.__suppressClickUntil = performance.now() + 300;
@@ -1186,19 +1437,43 @@
     _formatValue(value) {
       return Number(value).toLocaleString(undefined, { maximumFractionDigits: 3 }) + (this.config.valueSuffix || "");
     }
+    _legendSwatchRow(container, color, text) {
+      const row = html("div", "bloomr-legend-bin", container);
+      const swatch = html("span", "bloomr-legend-swatch", row);
+      swatch.style.background = color;
+      html("span", "bloomr-legend-bin-label", row, text);
+      return row;
+    }
     _updateLegend() {
       if (!this.legend) return;
       this.legend.replaceChildren();
       if (!this.config.showLegend) return;
-      const vals = this._legendValues();
-      if (!vals.length) return;
+      const level = this.localExpanded ? "local" : "county";
+      const scale = this._rebuildColorScale(level);
+      if (!scale.hasData || scale.allOverridden) return;
+      if (!scale.domain && !scale.hasMissing) return;
       const label = html("div", "bloomr-legend-title", this.legend, this.config.valueLabel || "Indicator value");
-      label.setAttribute("aria-label", "Numeric indicator color gradient");
-      html("div", "bloomr-legend-ramp", this.legend);
-      const range = html("div", "bloomr-legend-range", this.legend);
-      const min = Math.min(...vals), max = Math.max(...vals);
-      html("span", "", range, this._formatValue(min));
-      html("span", "", range, this._formatValue(max));
+      label.setAttribute("aria-label", "Numeric indicator color legend");
+      if (scale.bins && scale.bins.length) {
+        const binsBox = html("div", "bloomr-legend-bins", this.legend);
+        scale.bins.forEach(bin => this._legendSwatchRow(binsBox, bin.color, bin.label));
+      } else if (scale.domain) {
+        const ramp = html("div", "bloomr-legend-ramp", this.legend);
+        ramp.style.background = buildCssGradient(scale.stops, scale.midpointPct);
+        const range = html("div", "bloomr-legend-range", this.legend);
+        html("span", "", range, this._formatValue(scale.domain[0]));
+        if (scale.midpoint !== null) {
+          html("span", "bloomr-legend-mid", range, this._formatValue(scale.midpoint));
+        }
+        html("span", "", range, this._formatValue(scale.domain[1]));
+      }
+      if (scale.hasMissing || scale.hasOverrideHighlight) {
+        const extras = html("div", "bloomr-legend-extra", this.legend);
+        if (scale.hasMissing) this._legendSwatchRow(extras, scale.naColor, scale.naLabel);
+        if (scale.hasOverrideHighlight && scale.bloomColor) {
+          this._legendSwatchRow(extras, scale.bloomColor, "Highlighted");
+        }
+      }
     }
     updateTooltipRows(rows) {
       this.tooltipDetails = new Map();
@@ -1213,6 +1488,9 @@
       this._hideTip();
       this.values = new Map();
       (rows || []).forEach(row => this.values.set(String(row.id), row.value == null ? null : Number(row.value)));
+      this._rebuildColorScale("county");
+      if (this.locals && this.locals.length) this._rebuildColorScale("local");
+      this._applyBloomOutlineHighlight();
       this._updateLegend();
       if (this.ready) {
         this.counties.forEach((f, i) => f.pathEl.setAttribute("fill", this._color(f, "county", i)));
@@ -1266,11 +1544,15 @@
       setTimeout(() => URL.revokeObjectURL(url), 1000);
     }
     command(command, args) {
+      this.enqueueCommand(command, args || {});
+    }
+    _executeCommand(command, args) {
       if (command === "select") this.select(args.id, this.localExpanded && this.locals.some(f => f.__id === args.id || f.__geoid === args.id) ? "local" : "county");
       if (command === "expand") args.level === "local" ? this.expandLocal() : this.expandCounties();
       if (command === "data") {
         if (Object.prototype.hasOwnProperty.call(args, "valueLabel")) this.config.valueLabel = args.valueLabel;
         if (Object.prototype.hasOwnProperty.call(args, "valueSuffix")) this.config.valueSuffix = args.valueSuffix;
+        if (Object.prototype.hasOwnProperty.call(args, "palette")) this.config.palette = args.palette;
         this.updateValues(args.rows);
         if (Object.prototype.hasOwnProperty.call(args, "tooltipRows")) {
           this.updateTooltipRows(args.tooltipRows);
@@ -1282,11 +1564,14 @@
     resize() { /* The SVG viewBox is responsive; layout stays in fixed coordinates. */ }
     destroy() {
       this.destroyed = true;
-      if (this.currentAnimation !== null) cancelAnimationFrame(this.currentAnimation);
+      if (this.currentAnimation != null && typeof cancelAnimationFrame === "function") {
+        cancelAnimationFrame(this.currentAnimation);
+      }
       if (this.drag) this.drag = null;
-      this.pendingBloomOptions = null;
+      this.commandQueue = [];
       this.bloomTransition = null;
       instances.delete(this.id);
+      pendingById.delete(this.id);
       if (this.onEscape) this.el.removeEventListener("keydown", this.onEscape);
       this.el.replaceChildren();
       this.el.classList.remove("bloomr-widget");
@@ -1295,18 +1580,14 @@
       this.styleProperties?.forEach(property => this.el.style.removeProperty(property));
     }
   }
-  global.Bloomr = { Map: BloomMap, instances };
+  global.Bloomr = { Map: BloomMap, instances, pendingById, dispatchCommand: dispatchShinyCommand };
   if (global.Shiny?.addCustomMessageHandler) {
-    global.Shiny.addCustomMessageHandler("bloomr:command", message => {
-      const instance = instances.get(message.id);
-      if (instance) instance.command(message.command, message.args || {});
-    });
+    global.Shiny.addCustomMessageHandler("bloomr:command", dispatchShinyCommand);
   } else {
     document.addEventListener("shiny:connected", () => {
-      if (global.Shiny?.addCustomMessageHandler) global.Shiny.addCustomMessageHandler("bloomr:command", message => {
-        const instance = instances.get(message.id);
-        if (instance) instance.command(message.command, message.args || {});
-      });
+      if (global.Shiny?.addCustomMessageHandler) {
+        global.Shiny.addCustomMessageHandler("bloomr:command", dispatchShinyCommand);
+      }
     }, { once: true });
   }
 })(window);

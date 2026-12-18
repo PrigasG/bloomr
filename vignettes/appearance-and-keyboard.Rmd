@@ -18,18 +18,36 @@ The map has no surrounding card or full toolbar. It uses a light theme and displ
 
 ## Match a dashboard's style
 
-Use `style` to override only the visual details you need. The same list works
-with bundled or custom geography and with `theme = "light"`, `"dark"`, or
-`"auto"`:
+Use `bloom_style()` (or a plain named list) to override only the visual details you need. You can also bundle animation settings with `bloom_animation()` and configure color scales with `bloom_palette()`. Explicit top-level arguments always take precedence over helper values:
+
+```{r}
+library(bloomr)
+
+my_style <- bloom_style(
+  bloom_outline_color = "#1D4ED8",
+  bloom_outline_width = 2.5,
+  connector_color = "#3B82F6",
+  connector_pattern = "dashed"
+)
+
+my_anim <- bloom_animation(duration = 600, spread = 1.2, scale = 1.15)
+
+my_colors <- bloom_palette(
+  palette = c("#DC2626", "#FFFFFF", "#16A34A"),
+  limits = c(-20, 20),
+  midpoint = 0,
+  na_color = "#E5E7EB"
+)
+```
 
 ```{r, eval=FALSE}
-bloom_map("nj", theme = "light", style = list(
-  bloom_outline_color = "#1D4ED8", bloom_outline_width = 2.5,
-  connector_color = "#3B82F6", connector_pattern = "dashed"
-))
-bloom_map("nj", theme = "dark", style = list(
-  bloom_outline_color = "#93C5FD", dot_color = "#BFDBFE"
-))
+bloom_map(
+  "nj",
+  theme = "light",
+  style = my_style,
+  animation = my_anim,
+  initial_state = "expanded"
+)
 ```
 
 | Layer | Keys in `style` | Where it appears |

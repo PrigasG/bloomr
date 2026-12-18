@@ -5,7 +5,9 @@
 #' Includes ready-to-use New Jersey and Texas geography and accepts numeric
 #' indicator data. Works in R, Shiny, and HTML reports.
 #'
-#' @param geography `"nj"`, `"tx"`, an `sf` polygon object, or a path to a GeoJSON file. For custom boundaries, set `parent` and `id`.
+#' @param geography `"nj"`, `"tx"`, an `sf` polygon object, or a path to a GeoJSON
+#'   file. For hierarchical custom boundaries, set `parent` and `id`; omit
+#'   `parent` (`NULL`) to create a single-level custom Bloom map.
 #' @param view `"full"` (default), `"state_county"` to stop after counties,
 #'   or `"county_local"` to start at one county and bloom its local areas.
 #' @param county County ID or GEOID for `view = "county_local"`, such as
@@ -14,14 +16,25 @@
 #'   In the full or state-to-county view these identify counties; in the
 #'   county-to-local view they identify municipalities or subdivisions. Other
 #'   areas remain in place on the parent map. `NULL` (default) blooms all areas.
-#' @param bloom_color Optional hexadecimal fill color, such as `"#F97316"`, for
-#'   areas chosen to bloom. Other areas retain their usual data or default colors.
-#' @param data Optional data frame with geographic identifiers and measured values. For an `sf` input, a value column may also be read from `geography`.
+#' @param bloom_color Optional hexadecimal highlight color, such as `"#F97316"`,
+#'   for areas chosen to bloom. When numeric `data` is absent, this sets the fill
+#'   color of bloomed areas. When numeric `data` is supplied, `color_mode = "data"`
+#'   (default) preserves numeric data fills and applies `bloom_color` to the
+#'   outlines of bloomed areas; set `color_mode = "override"` for solid fills.
+#' @param color_mode How `bloom_color` interacts with numeric indicator `data`:
+#'   `"data"` (default) preserves numeric color fills and highlights bloomed
+#'   outlines; `"override"` paints bloomed areas with a solid `bloom_color` fill
+#'   and suppresses or annotates the numeric legend accordingly.
+#' @param colors Optional color-scale configuration created with
+#'   [bloom_palette()], or a shorthand palette name (e.g. `"viridis"`) or hex
+#'   color vector. `NULL` uses the default sequential scale.
+#' @param data Optional data frame with geographic identifiers and measured values.
+#'   For an `sf` input, a value column may also be read from `geography`.
 #' @param key Name of the identifier column, such as `"geoid"`.
 #' @param value Name of the numeric indicator column. Optional when `data` is `NULL`.
 #' @param theme One of `"light"` (default), `"dark"`, or `"auto"`.
-#' @param preset One of `"dashboard"`, `"viewer"`, or `"studio"`. All three
-#'   retain origin dots and dotted connectors.
+#' @param preset One of `"dashboard"`, `"viewer"`, or `"studio"`. Retained for
+#'   backward compatibility; all three retain origin dots and dotted connectors.
 #' @param appearance `"seamless"` (default) has no card border or background.
 #'   `"card"` places the map in a bordered card. The seamless map blends into
 #'   its surrounding Shiny dashboard or HTML page. The map itself stays visible.
@@ -30,6 +43,9 @@
 #'   or press Enter again to explore it. Small contextual buttons provide
 #'   Explore and Back actions. Set `TRUE` to show the full toolbar.
 #'   Ctrl+mouse wheel zooms while ordinary scrolling remains available.
+#' @param initial_state Starting map state: `"collapsed"` (default) starts with
+#'   the parent outline; `"expanded"` opens directly in the bloomed state, useful
+#'   for Quarto reports, presentations, and static previews.
 #' @param dots,connectors Whether to show original geographic anchors and
 #'   connecting guide lines. Both default to `TRUE`.
 #' @param overview_boundaries Show county outlines in the original state map.
@@ -45,15 +61,18 @@
 #' @param label_areas Character vector of area identifiers to label when
 #'   `labels = "custom"`. Viewers can also Shift+click an area or press L on a
 #'   focused area to add or remove its label.
-#' @param parent Column identifying the parent region for each custom polygon. Required for custom geography.
-#' @param id Column with unique child-area identifiers in custom geography. Default `"id"`.
-#' @param label Column with readable child names. Default `"name"`.
+#' @param parent Optional column identifying the parent region for each custom
+#'   polygon. Omit (`NULL`) for single-level custom boundaries.
+#' @param parent_label Optional column providing readable display names for
+#'   parent regions when `parent` contains identifier codes. Requires `parent`.
+#' @param id Column with unique area identifiers in custom geography. Default `"id"`.
+#' @param label Column with readable area names. Default `"name"`.
 #' @param value_label Title of a numeric legend; defaults to the value column name.
 #' @param show_legend Show the numeric color legend when indicator values are
-#'   available (default `TRUE`). Set `FALSE` to hide it. A fixed `bloom_color`
-#'   is not represented by this numeric legend.
+#'   available (default `TRUE`). Set `FALSE` to hide it.
 #' @param value_suffix Text added after displayed values, such as a percentage sign.
-#' @param portable Include all needed geometry inside the widget for saving standalone HTML files. Defaults to `FALSE` for smaller Shiny updates.
+#' @param portable Include all needed geometry inside the widget for saving
+#'   standalone HTML files. Defaults to `FALSE` for smaller Shiny updates.
 #' @param tooltip_fields Optional character vector of column names to show below
 #'   the area name and indicator on hover. Use a named vector to give the fields
 #'   readable labels, e.g. `c("Population" = "population")`. By default, the
@@ -63,19 +82,22 @@
 #'   `tooltip_fields` are included. If omitted, fields come from `data`, or
 #'   from the attributes of a custom `sf` geography when `data` is absent.
 #' @param draggable Whether expanded regions can be dragged. Default `TRUE`.
-#' @param duration Bloom/unbloom duration in milliseconds, default 470.
+#' @param duration Bloom/unbloom duration in milliseconds, default `470`.
+#'   Explicit values override `animation`.
 #' @param height,width Widget dimensions. Accepts pixel sizes or percentage-based widths.
 #' @param map_zoom Initial map magnification, from `0.65` to `3.5` (default `1`).
 #'   Values above `1` make the parent map and bloomed areas larger together.
 #'   With `controls = TRUE`, the Fit button returns to this view; viewers can
 #'   also zoom interactively.
 #' @param bloom_spread How far regions separate when they bloom, from `0.5` to
-#'   `1.5` (default `1`). This changes spacing without distorting polygon shapes.
+#'   `1.5` (default `1`). Explicit values override `animation`.
 #' @param bloom_scale Size of moved areas relative to their original shapes,
-#'   from `1` to `1.6` (default `1`). The parent map and areas left in place
-#'   retain their original size. Larger values may need a taller widget.
-#' @param style Optional named list of visual overrides. Colors use hexadecimal
-#'   values, such as `"#2563EB"`. Available keys are
+#'   from `1` to `1.6` (default `1`). Explicit values override `animation`.
+#' @param animation Optional [bloom_animation()] helper setting `duration`,
+#'   `spread`, and/or `scale`. Explicit top-level `duration`, `bloom_spread`,
+#'   and `bloom_scale` arguments take precedence.
+#' @param style Optional [bloom_style()] object or named list of visual overrides.
+#'   Colors use hexadecimal values, such as `"#2563EB"`. Available keys are
 #'   `parent_outline_color`, `parent_outline_width`,
 #'   `bloom_outline_color`, `bloom_outline_width`, `reference_color`,
 #'   `reference_width`, `connector_color`, `connector_width`,
@@ -87,6 +109,7 @@
 #' @return An `htmlwidget` suitable for Shiny, Quarto HTML, and R Markdown HTML.
 #' @examples
 #' bloom_map("nj")
+#' bloom_map("nj", initial_state = "expanded")
 #' bloom_map("nj", labels = "custom", label_areas = c("bergen", "essex"))
 #' bloom_map("nj", view = "state_county", bloom_areas = "bergen")
 #' bloom_map("tx", theme = "dark")
@@ -108,13 +131,31 @@ bloom_map <- function(geography = "nj", data = NULL, key = "geoid", value = NULL
                       portable = FALSE,
                       tooltip_fields = NULL, tooltip_data = NULL,
                       local_origin = c("original", "expanded"),
-                      bloom_scale = 1, style = NULL) {
+                      bloom_scale = 1, style = NULL,
+                      colors = NULL, color_mode = c("data", "override"),
+                      initial_state = c("collapsed", "expanded"),
+                      parent_label = NULL, animation = NULL) {
   if (!is.null(tooltip_data) && is.null(tooltip_fields)) {
     stop("Set `tooltip_fields` to choose which tooltip columns to show.", call. = FALSE)
   }
   # Validate fields even if no data is available, so mistakes are visible.
   .bloom_tooltip_field_spec(tooltip_fields)
+
   view <- match.arg(view)
+  color_mode <- match.arg(color_mode)
+  initial_state <- match.arg(initial_state)
+  palette_spec <- .bloom_as_palette(colors)
+
+  # Resolve animation helper precedence: explicit top-level arg > helper > default.
+  if (!is.null(animation)) {
+    if (!inherits(animation, "bloomr_animation")) {
+      stop("`animation` must be created with `bloom_animation()`.", call. = FALSE)
+    }
+    if (missing(duration) && !is.null(animation$duration)) duration <- animation$duration
+    if (missing(bloom_spread) && !is.null(animation$spread)) bloom_spread <- animation$spread
+    if (missing(bloom_scale) && !is.null(animation$scale)) bloom_scale <- animation$scale
+  }
+
   if (view == "county_local" && (is.null(county) || !is.character(county) ||
       length(county) != 1L || is.na(county) || !nzchar(trimws(county)))) {
     stop("Set `county` to one county ID or GEOID for `view = 'county_local'`.", call. = FALSE)
@@ -127,10 +168,10 @@ bloom_map <- function(geography = "nj", data = NULL, key = "geoid", value = NULL
     stop("`bloom_areas` must be a nonempty character vector of area IDs or GEOIDs.", call. = FALSE)
   }
   if (!is.null(bloom_areas)) bloom_areas <- unique(trimws(bloom_areas))
-  if (!is.null(bloom_color) && (!is.character(bloom_color) || length(bloom_color) != 1L ||
-      is.na(bloom_color) || !grepl("^#([0-9A-Fa-f]{3}|[0-9A-Fa-f]{6})$", bloom_color))) {
-    stop("`bloom_color` must be a hexadecimal color such as '#F97316'.", call. = FALSE)
+  if (!is.null(bloom_color)) {
+    bloom_color <- .bloom_validate_hex(bloom_color, "bloom_color")
   }
+
   custom_attributes <- if (inherits(geography, "sf")) sf::st_drop_geometry(geography) else NULL
   custom <- inherits(geography, "sf") ||
     (is.character(geography) && length(geography) == 1L &&
@@ -146,22 +187,24 @@ bloom_map <- function(geography = "nj", data = NULL, key = "geoid", value = NULL
       geography <- sf::st_read(geography, quiet = TRUE)
       custom_attributes <- sf::st_drop_geometry(geography)
     }
-    if (is.null(parent) || length(parent) != 1L || !is.character(parent)) {
-      stop("Set `parent` to the parent-area column for custom boundaries.", call. = FALSE)
-    }
     if (is.null(data) && !is.null(value) && inherits(geography, "sf") && value %in% names(geography)) {
       data <- sf::st_drop_geometry(geography)
       key <- id
     }
-    prepared <- .bloom_prepare_custom(geography, parent, id, label)
+    prepared <- .bloom_prepare_custom(geography, parent = parent, id = id,
+                                      label = label, parent_label = parent_label)
     geography <- "custom"
   } else {
+    if (!is.null(parent_label)) {
+      stop("`parent_label` is only used with custom geography.", call. = FALSE)
+    }
     geography <- tolower(as.character(geography))
     if (length(geography) != 1L || is.na(geography) || !geography %in% c("nj", "tx")) {
       stop("`geography` must be 'nj', 'tx', an sf object, or a GeoJSON file.", call. = FALSE)
     }
     prepared <- if (isTRUE(portable) && view != "county_local") .bloom_builtin_geometry(geography) else NULL
   }
+
   if (!is.logical(portable) || length(portable) != 1L || is.na(portable)) {
     stop("`portable` must be TRUE or FALSE.", call. = FALSE)
   }
@@ -205,6 +248,16 @@ bloom_map <- function(geography = "nj", data = NULL, key = "geoid", value = NULL
       stop(sprintf("`%s` must be TRUE or FALSE.", name), call. = FALSE)
     }
   }
+
+  # Resolve county_local geometry BEFORE validating data/tooltip IDs so mismatches
+  # against the selected county are caught accurately.
+  view_meta <- NULL
+  if (view == "county_local") {
+    focused <- .bloom_county_geometry(geography, county)
+    prepared <- focused$geometry
+    view_meta <- focused$meta
+  }
+
   rows <- .bloom_rows(data, key, value)
   tooltip_source <- tooltip_data
   tooltip_source_key <- key
@@ -216,8 +269,15 @@ bloom_map <- function(geography = "nj", data = NULL, key = "geoid", value = NULL
     }
   }
   tooltip_rows <- .bloom_tooltip_rows(tooltip_source, tooltip_source_key, tooltip_fields)
+
   if (!is.null(rows) || !is.null(tooltip_rows)) {
-    allowed <- if (geography == "custom") .bloom_custom_ids(prepared) else .bloom_allowed_ids(geography)
+    allowed <- if (view == "county_local") {
+      .bloom_feature_ids(prepared$counties)
+    } else if (geography == "custom") {
+      .bloom_custom_ids(prepared, view = view)
+    } else {
+      .bloom_allowed_ids(geography, view = view)
+    }
     if (!is.null(rows)) .bloom_match_report(rows, allowed, warn = TRUE, stop_if_none = TRUE)
     if (length(tooltip_rows)) {
       tooltip_ids <- vapply(tooltip_rows, `[[`, character(1), "id")
@@ -231,39 +291,41 @@ bloom_map <- function(geography = "nj", data = NULL, key = "geoid", value = NULL
       }
     }
   }
-  view_meta <- NULL
-  if (view == "county_local") {
-    focused <- .bloom_county_geometry(geography, county)
-    prepared <- focused$geometry
-    view_meta <- focused$meta
-  }
+
   if (!is.null(bloom_areas)) {
     allowed_bloom <- if (view == "county_local" || geography == "custom") {
       .bloom_feature_ids(prepared$counties)
     } else {
-      index <- jsonlite::read_json(system.file("extdata", "area-ids.json", package = "bloomr"), simplifyVector = TRUE)[[geography]]
-      names(index)[index == "overview"]
+      .bloom_allowed_ids(geography, view = "state_county")
     }
     unknown <- bloom_areas[!bloom_areas %in% allowed_bloom]
     if (length(unknown)) {
       stop("`bloom_areas` not found in this view: ", paste(unknown, collapse = ", "), call. = FALSE)
     }
   }
+
+  custom_meta <- if (!is.null(view_meta)) view_meta else if (geography == "custom") attr(prepared, "meta") else NULL
+  single_level <- isTRUE(custom_meta$singleLevel)
+
   htmlwidgets::createWidget(
     name = "bloom_map",
     x = list(geography = geography,
              theme = theme, preset = preset, appearance = appearance, controls = controls,
+             initialState = initial_state,
              dots = dots, connectors = connectors,
              overviewBoundaries = overview_boundaries, localBoundaries = local_boundaries,
              localOrigin = local_origin, labels = labels, labelAreas = as.character(label_areas),
-             bloomAreas = if (is.null(bloom_areas)) NULL else as.list(bloom_areas), bloomColor = bloom_color,
+             bloomAreas = if (is.null(bloom_areas)) NULL else as.list(bloom_areas),
+             bloomColor = bloom_color,
+             colorMode = color_mode,
+             palette = palette_spec,
              draggable = draggable, duration = as.numeric(duration),
              mapZoom = as.numeric(map_zoom), bloomSpread = as.numeric(bloom_spread),
              bloomScale = as.numeric(bloom_scale),
              style = style,
              data = rows, tooltipRows = tooltip_rows, inlineGeometry = prepared,
-             maxLevel = if (view == "full") "local" else "county",
-             customMeta = if (!is.null(view_meta)) view_meta else if (geography == "custom") attr(prepared, "meta") else NULL,
+             maxLevel = if (view == "full" && !single_level) "local" else "county",
+             customMeta = custom_meta,
              valueLabel = value_label %||b% value %||b% "Indicator value",
              showLegend = show_legend,
              valueSuffix = value_suffix),
@@ -278,6 +340,7 @@ bloom_map <- function(geography = "nj", data = NULL, key = "geoid", value = NULL
        any(!nzchar(names(style))) || anyDuplicated(names(style)) > 0L))) {
     stop("`style` must be a named list with unique, nonempty keys.", call. = FALSE)
   }
+  style <- unclass(style)
   if (!length(style)) return(NULL)
   colors <- c("parent_outline_color", "bloom_outline_color", "reference_color",
               "connector_color", "dot_color", "selected_outline_color")
@@ -291,10 +354,7 @@ bloom_map <- function(geography = "nj", data = NULL, key = "geoid", value = NULL
   for (key in names(style)) {
     value <- style[[key]]
     if (key %in% colors) {
-      if (!is.character(value) || length(value) != 1L || is.na(value) ||
-          !grepl("^#([0-9A-Fa-f]{3}|[0-9A-Fa-f]{6})$", value)) {
-        stop("`style$", key, "` must be a hexadecimal color such as '#2563EB'.", call. = FALSE)
-      }
+      style[[key]] <- .bloom_validate_hex(value, paste0("style$", key))
     } else if (key == "connector_pattern") {
       if (!is.character(value) || length(value) != 1L || is.na(value) ||
           !value %in% c("dotted", "dashed", "solid")) {
@@ -315,9 +375,9 @@ bloom_map <- function(geography = "nj", data = NULL, key = "geoid", value = NULL
 
 .bloom_feature_ids <- function(raw) {
   features <- jsonlite::fromJSON(raw, simplifyVector = FALSE)$features
-  unique(unlist(lapply(features, function(f) {
-    c(f$properties$id, f$properties$geoid)
-  }), use.names = FALSE))
+  unique(as.character(unlist(lapply(features, function(f) {
+    c(f$properties$id, f$properties$geoid, f$id)
+  }), use.names = FALSE)))
 }
 
 .bloom_county_geometry <- function(geography, county) {
@@ -363,8 +423,6 @@ bloom_map <- function(geography = "nj", data = NULL, key = "geoid", value = NULL
     list(id = keys[i], value = if (is.finite(v)) as.numeric(v) else NULL)
   })
 }
-
-
 
 # Only explicitly selected tooltip columns leave R. No user HTML is evaluated.
 .bloom_tooltip_field_spec <- function(fields) {
@@ -418,18 +476,26 @@ bloom_map <- function(geography = "nj", data = NULL, key = "geoid", value = NULL
 # Small internal fallback for optional text settings.
 `%||b%` <- function(x, y) if (is.null(x) || !length(x)) y else x
 
-.bloom_allowed_ids <- function(geography) {
+.bloom_allowed_ids <- function(geography, view = "full") {
   path <- system.file("extdata", "area-ids.json", package = "bloomr")
   if (!nzchar(path)) stop("Installed geography index is missing.", call. = FALSE)
-  names(jsonlite::read_json(path, simplifyVector = FALSE)[[geography]])
+  index <- jsonlite::read_json(path, simplifyVector = TRUE)[[geography]]
+  if (identical(view, "state_county")) {
+    return(names(index)[index == "overview"])
+  }
+  names(index)
 }
 
-.bloom_custom_ids <- function(prepared) {
+.bloom_custom_ids <- function(prepared, view = "full") {
   parents <- jsonlite::fromJSON(prepared$counties, simplifyVector = FALSE)$features
-  children <- unlist(lapply(prepared$local, function(raw) {
-    jsonlite::fromJSON(raw, simplifyVector = FALSE)$features
-  }), recursive = FALSE)
-  all <- c(parents, children)
+  if (identical(view, "state_county") || !length(prepared$local)) {
+    all <- parents
+  } else {
+    children <- unlist(lapply(prepared$local, function(raw) {
+      jsonlite::fromJSON(raw, simplifyVector = FALSE)$features
+    }), recursive = FALSE)
+    all <- c(parents, children)
+  }
   unique(as.character(unlist(lapply(all, function(f) c(f$properties$id, f$properties$geoid, f$id)), use.names = FALSE)))
 }
 
@@ -470,21 +536,49 @@ bloom_map <- function(geography = "nj", data = NULL, key = "geoid", value = NULL
 #' @param data Data frame with geographic identifiers and values.
 #' @param key Identifier column name.
 #' @param value Numeric column name.
-#' @param geography Optional `"nj"` or `"tx"` for checking ID matches.
+#' @param geography Optional `"nj"`, `"tx"`, an `sf` object, or a GeoJSON path
+#'   for checking ID matches.
+#' @param view Optional view scope: `"full"` (default), `"state_county"`, or
+#'   `"county_local"`.
+#' @param county Optional county ID or GEOID when `view = "county_local"`.
+#' @param parent Optional parent column name when `geography` is a custom `sf`
+#'   or GeoJSON file.
+#' @param id Area identifier column name for custom geography (default `"id"`).
+#' @param label Area label column name for custom geography (default `"name"`).
 #' @return A list with `valid`, `rows`, `missing_values`, and, when
 #'   geography is given, `matched`, `unmatched`, and `unmatched_ids`.
 #' @examples
 #' bloom_check_data(data.frame(geoid = "34003", rate = 12), value = "rate", geography = "nj")
 #' @export
-bloom_check_data <- function(data, key = "geoid", value, geography = NULL) {
+bloom_check_data <- function(data, key = "geoid", value, geography = NULL,
+                             view = c("full", "state_county", "county_local"),
+                             county = NULL, parent = NULL, id = "id", label = "name") {
+  view <- match.arg(view)
   rows <- .bloom_rows(data, key, value)
   if (is.null(geography)) {
     return(list(valid = TRUE, rows = length(rows),
       missing_values = sum(vapply(rows, function(x) is.null(x$value), logical(1)))))
   }
+  custom <- inherits(geography, "sf") ||
+    (is.character(geography) && length(geography) == 1L &&
+       !is.na(geography) && grepl("\\.geojson$", geography, ignore.case = TRUE))
+  if (custom) {
+    if (view == "county_local") stop("`county_local` requires bundled NJ or TX geography.", call. = FALSE)
+    prepared <- .bloom_prepare_custom(geography, parent = parent, id = id, label = label)
+    return(.bloom_match_report(rows, .bloom_custom_ids(prepared, view = view)))
+  }
   if (!is.character(geography) || length(geography) != 1L || is.na(geography) ||
       !tolower(geography) %in% c("nj", "tx")) {
-    stop("`geography` must be 'nj' or 'tx' for ID checking.", call. = FALSE)
+    stop("`geography` must be 'nj', 'tx', an sf object, or a GeoJSON file for ID checking.", call. = FALSE)
   }
-  .bloom_match_report(rows, .bloom_allowed_ids(tolower(geography)))
+  slug <- tolower(geography)
+  if (view == "county_local") {
+    if (is.null(county) || !is.character(county) || length(county) != 1L ||
+        is.na(county) || !nzchar(trimws(county))) {
+      stop("Set `county` to one county ID or GEOID for `view = 'county_local'`.", call. = FALSE)
+    }
+    focused <- .bloom_county_geometry(slug, county)
+    return(.bloom_match_report(rows, .bloom_feature_ids(focused$geometry$counties)))
+  }
+  .bloom_match_report(rows, .bloom_allowed_ids(slug, view = view))
 }

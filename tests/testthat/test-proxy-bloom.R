@@ -34,5 +34,20 @@ test_that("indicator proxy can update legend title and units", {
   expect_identical(seen$payload$args$valueLabel, "Population density")
   expect_identical(seen$payload$args$valueSuffix, " per sq mi")
   expect_identical(seen$payload$args$rows[[1]]$id, "34003")
+  expect_null(seen$payload$args$palette)
   expect_error(bloom_update_data(proxy, d, value = "density", value_label = NA_character_), "value_label")
+
+  # Updating palette + fixed limits through proxy
+  bloom_update_data(proxy, d, value = "density",
+    colors = bloom_palette("blues", limits = c(0, 5000)))
+  expect_identical(seen$payload$args$palette$name, "blues")
+  expect_equal(unlist(seen$payload$args$palette$limits), c(0, 5000))
+
+  # bloom_select validates id
+  bloom_select(proxy, "34003")
+  expect_identical(seen$payload$command, "select")
+  expect_identical(seen$payload$args$id, "34003")
+  expect_error(bloom_select(proxy, ""), "nonempty")
+  expect_error(bloom_select(proxy, NA_character_), "nonempty")
+  expect_error(bloom_select(proxy, c("34003", "34013")), "nonempty")
 })

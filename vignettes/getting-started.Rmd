@@ -73,17 +73,43 @@ apply. Tooltips, labels, dragging, and display options still work. Omitting
 
 Use a data frame with unique geographic IDs and one numeric measure:
 
-```{r, eval=FALSE}
+```{r}
+library(bloomr)
+
 rates <- data.frame(
   geoid = c("34003", "34013", "34021"),
   rate = c(12.5, 18.2, 9.3)
 )
 
 bloom_check_data(rates, value = "rate", geography = "nj")
+```
+
+```{r, eval=FALSE}
 bloom_map("nj", data = rates, key = "geoid", value = "rate")
 ```
 
-Keep IDs such as GEOIDs as character strings to preserve leading zeros. Areas with no matched value remain distinct from areas with numeric values.
+Customize the color scale, fix legend limits across reporting periods, or start a report already expanded with `initial_state = "expanded"`:
+
+```{r}
+rate_scale <- bloom_palette(
+  palette = "viridis",
+  limits = c(0, 25),
+  na_color = "#E5E7EB",
+  na_label = "No data"
+)
+```
+
+```{r, eval=FALSE}
+bloom_map(
+  "nj",
+  data = rates,
+  value = "rate",
+  colors = rate_scale,
+  initial_state = "expanded"
+)
+```
+
+Keep IDs such as GEOIDs as character strings to preserve leading zeros. Areas with no matched value remain distinct from areas with numeric values and receive a missing-value swatch in the legend automatically.
 
 The numeric color legend is part of `bloomr` and appears automatically when
 the displayed level has numeric values. Use `value_label` and `value_suffix`
@@ -93,8 +119,7 @@ to change its text, or hide it:
 bloom_map("nj", data = rates, value = "rate", show_legend = FALSE)
 ```
 
-With no numeric values, no numeric legend appears. A fixed `bloom_color`
-highlights the moved shape but is not shown in the numeric legend.
+When numeric data and `bloom_color` are supplied together, numeric fills remain intact by default and `bloom_color` highlights the outlines of bloomed areas. Pass `color_mode = "override"` if you intentionally want solid fills instead of numeric shading.
 
 ## Choose the appearance
 
