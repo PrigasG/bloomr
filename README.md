@@ -2,6 +2,10 @@
 
 **Interactive maps that keep geography in view.**
 
+[![Open bloomr Explorer](https://img.shields.io/badge/Open-bloomr%20Explorer-0B766D?style=for-the-badge)](https://01a28ae5-78ad-580d-0270-d269f620ad8d.share.connect.posit.cloud/)
+[![CRAN version](https://www.r-pkg.org/badges/version/bloomr)](https://CRAN.R-project.org/package=bloomr)
+[![R CMD check](https://github.com/PrigasG/bloomr/actions/workflows/R-CMD-check.yaml/badge.svg?branch=master)](https://github.com/PrigasG/bloomr/actions/workflows/R-CMD-check.yaml)
+
 [Website](https://prigasg.github.io/bloomr/) · [Get started](https://prigasg.github.io/bloomr/articles/getting-started.html) · [Function reference](https://prigasg.github.io/bloomr/reference/index.html)
 
 `bloomr` spreads geographic areas apart so you can explore them without losing their original locations. Dots and dotted lines connect each area to its position on the map. Use it in R, an HTML report, or a Shiny dashboard, with no JavaScript or CSS setup.

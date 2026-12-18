@@ -1,0 +1,12 @@
+Testing {'labels': 'all', 'theme': 'dark'}
+Testing {'controls': True, 'overview': False, 'drag': False, 'duration': 810}
+Testing {'styleLines': True, 'styleLinks': True, 'dot_size': 7, 'pattern': 'dashed'}
+Testing {'styleLines': False, 'styleLinks': False, 'drag': True, 'controls': False}
+Testing {'areas': ['bergen', 'camden']}
+Testing {'zoom': 1.6}
+Testing {'local': False, 'dots': True, 'origin': 'original'}
+Testing {'metric': 'births', 'legend': False, 'tips': False}
+Testing {'metric': 'population', 'legend': True, 'tips': True}
+Testing {'value': '__none__'}
+Testing {'value': 'rate'}
+PASS desktop and mobile Split, display, layout, local detail, data, custom indicators and alignment

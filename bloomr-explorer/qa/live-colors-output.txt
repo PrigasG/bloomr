@@ -1,0 +1,8 @@
+county #BC125A [True, '#bc125a', True]
+county #087E78 [True, '#087E78', True]
+county #F97316 [True, '#f97316', True]
+PASS county
+municipality #BC125A [True, '#bc125a', True]
+municipality #087E78 [True, '#087E78', True]
+municipality #F97316 [True, '#f97316', True]
+PASS municipality

@@ -1,0 +1,58 @@
+1 01   First map
+2 02   Change state
+3 03   State to counties
+4 04   County to municipalities
+5 05   Highlight one county
+6 06   Highlight several counties
+7 07   Change bloom color
+8 08   Enlarge areas
+9 09   Increase spread
+10 10   Style connectors
+11 11   Label selected areas
+12 12   Frame the canvas
+13 13   Dark theme
+14 14   Map population
+15 15   Add tooltip details
+16 16   Check geographic IDs
+$valid
+[1] TRUE
+
+$rows
+[1] 21
+
+$missing_values
+[1] 0
+
+$matched
+[1] 21
+
+$unmatched
+[1] 0
+
+$unmatched_ids
+character(0)
+
+17 17   Custom polygons
+18 18   Embed in Shiny
+19 19   Update with a proxy
+20 20   Save portable HTML
+21 21   Open expanded
+22 22   Origin after dragging
+23 23   Original position
+24 24   Fixed scale and missing data
+25 25   Asymmetric midpoint
+26 26   Labeled bands
+27 27   Outliers as missing
+28 28   Outline over data
+29 29   Solid highlight
+30 30   Override every fill
+31 31   Custom outline wins
+32 32   One polygon layer
+33 33   Parent codes and names
+34 34   Animation precedence
+35 35   Queue a Bergen drill-down
+36 36   Keep or replace limits
+37 37   Automatic bins
+38 38   Custom palette
+Upload tests passed
+Examples, uploads, geography index and cached California views passed.

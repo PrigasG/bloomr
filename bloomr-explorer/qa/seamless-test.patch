@@ -1,0 +1,11 @@
+--- a/tests/browser/test_seamless.py
++++ b/tests/browser/test_seamless.py
+@@ -41,6 +41,8 @@
+     assert style['border']=='0px',style
+     assert style['background'] in ('rgba(0, 0, 0, 0)','transparent'),style
+     page.locator('#seamless .bloomr-svg').click(position={'x':5,'y':5})
++    assert not page.evaluate('Bloomr.instances.get("seamless").countyExpanded')
++    page.locator("#seamless .bloomr-parent").press("Enter")
+     page.wait_for_function('Bloomr.instances.get("seamless").countyExpanded && !Bloomr.instances.get("seamless").busy')
+     assert page.locator('#seamless .bloomr-minimal-nav').is_visible()
+     assert page.locator('#seamless .bloomr-connector').count()==21
