@@ -7,7 +7,7 @@
 run_bloom_example()
 }
 \value{
-The value of [shiny::runApp()] after the app closes, normally `NULL`.
+The value of \code{\link[shiny:runApp]{shiny::runApp()}} after the app closes, normally \code{NULL}.
 }
 \description{
 Run the bundled Shiny integration example

@@ -1,10 +1,31 @@
-# bloomr (development version)
+# bloomr 0.2.0
+
+## New features
 
 - Bloom local areas from the parent's current expanded or dragged position by default. Use `local_origin = "original"` for the former behavior.
 - Show keyboard focus along each map shape without a rectangular outline, and double-click a shape at the deepest level to return one bloom level.
 - Explore 30 additional states with 2024 Census county and subdivision maps.
 - Find state codes and county IDs with `bloom_states()` and `bloom_counties()`.
 - Pass Shapefile and single-layer GeoPackage paths directly to `bloom_map()`.
+
+- Add a color-scale engine via `bloom_palette()`, supporting built-in sequential and diverging palettes (`"default"`, `"blues"`, `"teal"`, `"greens"`, `"oranges"`, `"viridis"`, `"cividis"`, `"plasma"`, `"magma"`, `"rdbu"`, `"brbg"`, `"piyg"`), custom hex vectors, fixed `limits` preserved across Shiny updates, asymmetric diverging `midpoint`, discrete `breaks`/`n_breaks` with custom `labels`, `oob = "clamp"` or `"na"`, and explicit `na_color`/`na_label` legend swatches.
+- Support single-level custom `sf` and GeoJSON maps by omitting `parent` (`parent = NULL`), dissolving the overall outline automatically and blooming individual areas directly.
+- Support `parent_label` in two-level custom geography so parent IDs can remain codes while displaying readable region names.
+- Add `initial_state = "expanded"` to `bloom_map()` so Quarto reports, R Markdown documents, and presentations can open directly in the bloomed view.
+- Add backward-compatible configuration helpers `bloom_style()` and `bloom_animation()`, with precedence: explicit top-level argument > helper value > package default.
+- Extend `bloom_check_data()` to validate IDs against custom `sf`/GeoJSON geographies as well as `view = "state_county"` and `view = "county_local"`.
+- Allow `bloom_update_data()` to update the active `colors` palette and limits (while preserving existing fixed `limits` when `colors` is omitted).
+
+## Analytical integrity, reliability, and performance
+
+- Establish clear color precedence (`color_mode = c("data", "override")`): when numeric `data` and `bloom_color` are both supplied, numeric fills are preserved by default and `bloom_color` highlights the outlines of bloomed areas (unless overridden by `style$bloom_outline_color`). Pass `color_mode = "override"` for solid fills over numeric data; incompatible numeric legends are automatically suppressed or annotated.
+- Validate `data` and `tooltip_data` IDs against the selected county's local areas in `view = "county_local"` and against overview areas in `view = "state_county"`.
+- Replace ad-hoc pending updates with a unified Shiny command queue (buffering commands before widget mount by ID and maintaining FIFO order per instance with coalescing and clean `destroy()` cleanup).
+- Compute numeric color domains once per level instead of scanning features on every polygon.
+- Strengthen `sf` polygon repair and union handling with safe `GEOMETRYCOLLECTION` polygon extraction and planar GEOS fallback when `s2` leaves self-intersections unresolved.
+- Fix static `"select county"` ARIA labels to use the active geographic unit (county, municipality, subdivision, region, or area).
+- Validate `id` in `bloom_select()` and optimize `man/figures/logo.png` size.
+
 
 # bloomr 0.1.0
 

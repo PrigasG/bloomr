@@ -7,12 +7,12 @@
 bloom_expand(proxy, level = c("county", "local"))
 }
 \arguments{
-\item{proxy}{Result of `bloomProxy()`.}
+\item{proxy}{Result of \code{bloomProxy()}.}
 
-\item{level}{`"county"` or `"local"`.}
+\item{level}{\code{"county"} or \code{"local"}.}
 }
 \value{
-Invisibly returns `proxy` after sending the expansion command.
+Invisibly returns \code{proxy} after sending the expansion command.
 }
 \description{
 Expand the state or the selected county

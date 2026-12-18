@@ -12,11 +12,12 @@ bloom_update_data(
   tooltip_fields = NULL,
   tooltip_data = NULL,
   value_label = NULL,
-  value_suffix = NULL
+  value_suffix = NULL,
+  colors = NULL
 )
 }
 \arguments{
-\item{proxy}{Result of `bloomProxy()`.}
+\item{proxy}{Result of \code{bloomProxy()}.}
 
 \item{data}{A data.frame with unique geographic identifiers.}
 
@@ -25,18 +26,22 @@ bloom_update_data(
 \item{tooltip_fields}{Optional named character vector of additional tooltip
 fields to update alongside the indicator values.}
 
-\item{tooltip_data}{Optional separate tooltip data frame, using `key` as
+\item{tooltip_data}{Optional separate tooltip data frame, using \code{key} as
 its identifier column. Existing tooltip details are preserved when
-`tooltip_fields` is not supplied.}
+\code{tooltip_fields} is not supplied.}
 
 \item{value_label}{Optional new legend title (keeps the current title when
-`NULL`). Useful when switching the indicator in a running dashboard.}
+\code{NULL}). Useful when switching the indicator in a running dashboard.}
 
-\item{value_suffix}{Optional new unit suffix, such as `"%"` or
-`" people/mi2"`; `NULL` preserves the current suffix.}
+\item{value_suffix}{Optional new unit suffix, such as \code{"\%"} or
+\code{" people/mi2"}; \code{NULL} preserves the current suffix.}
+
+\item{colors}{Optional \code{\link[=bloom_palette]{bloom_palette()}} specification (or palette shorthand)
+to update the color scale and limits alongside the data. When \code{NULL}
+(default), the map's existing palette and any fixed \code{limits} are preserved.}
 }
 \value{
-Invisibly returns `proxy` after sending the updated data.
+Invisibly returns \code{proxy} after sending the updated data.
 }
 \description{
 Update map values without rebuilding geography or resetting positions

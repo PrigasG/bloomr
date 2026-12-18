@@ -34,6 +34,11 @@ reference:
       - bloom_check_data
       - bloom_states
       - bloom_counties
+  - title: Configure appearance and color scales
+    contents:
+      - bloom_palette
+      - bloom_style
+      - bloom_animation
   - title: Use in Shiny
     contents:
       - bloomOutput

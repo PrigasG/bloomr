@@ -7,21 +7,21 @@
 bloom_update_bloom(proxy, bloom_scale = NULL, bloom_spread = NULL)
 }
 \arguments{
-\item{proxy}{Result of [bloomProxy()].}
+\item{proxy}{Result of \code{\link[=bloomProxy]{bloomProxy()}}.}
 
-\item{bloom_scale}{Optional size of expanded areas, from `1` to `1.6`.
-`1` keeps the original polygon size; `1.6` makes it 60 percent larger.}
+\item{bloom_scale}{Optional size of expanded areas, from \code{1} to \code{1.6}.
+\code{1} keeps the original polygon size; \code{1.6} makes it 60 percent larger.}
 
-\item{bloom_spread}{Optional spacing between expanded areas, from `0.5`
-to `1.5`. This does not change their shape size.}
+\item{bloom_spread}{Optional spacing between expanded areas, from \code{0.5}
+to \code{1.5}. This does not change their shape size.}
 }
 \value{
-Invisibly returns `proxy`.
+Invisibly returns \code{proxy}.
 }
 \description{
 Changes an existing map without rebuilding its geography. Current
 selections and manually moved positions are preserved. The settings are
-also available when creating a map with [bloom_map()].
+also available when creating a map with \code{\link[=bloom_map]{bloom_map()}}.
 }
 \examples{
 messages <- new.env(parent = emptyenv())

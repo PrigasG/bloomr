@@ -7,7 +7,7 @@
 renderBloom(expr, env = parent.frame(), quoted = FALSE)
 }
 \arguments{
-\item{expr}{An expression returning `bloom_map()`.}
+\item{expr}{An expression returning \code{bloom_map()}.}
 
 \item{env, quoted}{Standard Shiny rendering arguments.}
 }

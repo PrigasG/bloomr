@@ -45,11 +45,62 @@ test_that("custom polygons can be embedded without changing the default controls
   expect_identical(map$x$customMeta$countyLabel, "regions")
 })
 
+test_that("single-level custom geography works without a parent column", {
+  skip_if_not_installed("sf")
+  square <- function(x, y) sf::st_polygon(list(matrix(c(x, y, x + 1, y, x + 1, y + 1, x, y + 1, x, y), ncol = 2, byrow = TRUE)))
+  geo <- sf::st_sf(
+    district_id = c("d1", "d2", "d3"),
+    district_name = c("North", "Central", "South"),
+    rate = c(5, 15, 25),
+    geometry = sf::st_sfc(square(0, 2), square(0, 1), square(0, 0), crs = 4326)
+  )
+  map <- bloom_map(geo, id = "district_id", label = "district_name", value = "rate")
+  expect_identical(map$x$geography, "custom")
+  expect_identical(map$x$maxLevel, "county")
+  expect_true(map$x$customMeta$singleLevel)
+  expect_identical(map$x$customMeta$countyLabel, "areas")
+  expect_length(map$x$inlineGeometry$local, 0L)
+  expect_length(jsonlite::fromJSON(map$x$inlineGeometry$counties, simplifyVector = FALSE)$features, 3L)
+
+  chk <- bloom_check_data(data.frame(district_id = c("d1", "missing"), rate = c(1, 2)),
+                          key = "district_id", value = "rate",
+                          geography = geo, id = "district_id", label = "district_name")
+  expect_false(chk$valid)
+  expect_identical(chk$matched, 1L)
+  expect_identical(chk$unmatched_ids, "missing")
+})
+
+test_that("hierarchical custom geography supports parent_label and geometry repair", {
+  skip_if_not_installed("sf")
+  square <- function(x, y) sf::st_polygon(list(matrix(c(x, y, x + 1, y, x + 1, y + 1, x, y + 1, x, y), ncol = 2, byrow = TRUE)))
+  # Bowtie polygon is self-intersecting and repaired by st_make_valid
+  bowtie <- sf::st_polygon(list(matrix(c(0, 0, 1, 1, 1, 0, 0, 1, 0, 0), ncol = 2, byrow = TRUE)))
+  geo <- sf::st_sf(
+    id = c("a1", "a2", "b1"),
+    name = c("Alpha", "Beta", "Gamma"),
+    reg_code = c("R1", "R1", "R2"),
+    reg_name = c("Northern Region", "Northern Region", "Southern Region"),
+    geometry = sf::st_sfc(bowtie, square(1, 0), square(0, 2), crs = 4326)
+  )
+  map <- bloom_map(geo, parent = "reg_code", parent_label = "reg_name", id = "id", label = "name")
+  parents <- jsonlite::fromJSON(map$x$inlineGeometry$counties, simplifyVector = FALSE)$features
+  expect_identical(parents[[1]]$properties$id, "R1")
+  expect_identical(parents[[1]]$properties$name, "Northern Region")
+  expect_identical(parents[[2]]$properties$name, "Southern Region")
+
+  # Conflicting parent_label for the same parent ID raises an informative error
+  bad <- geo
+  bad$reg_name[2] <- "Different Name"
+  expect_error(bloom_map(bad, parent = "reg_code", parent_label = "reg_name"), "multiple distinct")
+  expect_error(bloom_map(geo, parent_label = "reg_name"), "requires `parent`")
+})
+
 test_that("custom geography gives informative ID and CRS errors", {
   skip_if_not_installed("sf")
   square <- sf::st_polygon(list(matrix(c(0,0,1,0,1,1,0,1,0,0),ncol=2,byrow=TRUE)))
   geo <- sf::st_sf(id="a1", name="A", group="north", geometry=sf::st_sfc(square,crs=4326))
-  expect_error(bloom_map(geo, id="id"), "parent")
+  expect_error(bloom_map(geo, parent = "missing", id = "id"), "column")
+  expect_error(bloom_map(geo, parent = 123, id = "id"), "parent")
   expect_error(bloom_map(geo, parent="group", id="missing"), "column")
   expect_error(bloom_map(sf::st_set_crs(geo, NA),parent="group"), "coordinate reference")
 })

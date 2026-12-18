@@ -73,9 +73,30 @@ The map starts with all four regions together. Expand them to see the dotted con
 
 ## Use your own map boundaries
 
-For a custom map, each row is a child area belonging to a parent region. The package combines areas with the same parent into the first-level shapes. You can then bloom those regions to see their child areas.
+`bloomr` supports both **single-level** and **two-level hierarchical** custom polygon maps.
 
-Your `sf` polygons need three columns: a parent region, a unique area ID, and a readable area name. Column names are up to you.
+### Single-level custom geography
+
+If your polygons represent one administrative level (such as provinces, electoral districts, or healthcare service areas), omit `parent`:
+
+```{r, eval=FALSE}
+library(sf)
+library(bloomr)
+
+districts <- st_read("my_districts.geojson", quiet = TRUE)
+
+bloom_map(
+  geography = districts,
+  id = "district_id",
+  label = "district_name"
+)
+```
+
+`bloomr` builds the overall outline automatically and blooms the individual areas directly.
+
+### Two-level hierarchical geography
+
+For a hierarchical map, each row is a child area belonging to a parent region. The package combines areas with the same `parent` into the first-level shapes. Use `parent_label` when `parent` holds codes and you want readable names displayed on the map:
 
 ```{r, eval=FALSE}
 library(sf)
@@ -85,13 +106,14 @@ areas <- st_read("my_areas.geojson", quiet = TRUE)
 
 bloom_map(
   geography = areas,
-  parent = "district_id",
+  parent = "district_code",
+  parent_label = "district_name",
   id = "area_id",
   label = "area_name"
 )
 ```
 
-You can also pass the GeoJSON path directly as `geography = "my_areas.geojson"`. Custom polygons require `sf`, which is optional for the included maps.
+You can also pass the GeoJSON path directly as `geography = "my_areas.geojson"`. Custom polygons require `sf`, which is optional for the included maps. You can validate IDs against custom boundaries before mapping using `bloom_check_data(rates, key = "area_id", value = "rate", geography = areas, parent = "district_code", id = "area_id", label = "area_name")`.
 
 ### Show values from the spatial data
 

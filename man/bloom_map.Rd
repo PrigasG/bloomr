@@ -40,125 +40,160 @@ bloom_map(
   tooltip_data = NULL,
   local_origin = c("expanded", "original"),
   bloom_scale = 1,
-  style = NULL
+  style = NULL,
+  colors = NULL,
+  color_mode = c("data", "override"),
+  initial_state = c("collapsed", "expanded"),
+  parent_label = NULL,
+  animation = NULL
 )
 }
 \arguments{
-\item{geography}{State code or name from bloom_states(), an sf polygon object, or a path to a GeoJSON, Shapefile or single-layer GeoPackage. NJ and TX are bundled. Other states require sf and download 2024 Census boundaries into a session cache. Set options(bloomr.cache_dir = path) to reuse downloads across sessions. For custom boundaries, set `parent` and `id`.}
+\item{geography}{State code or name from \code{bloom_states()}, an \code{sf} polygon
+object, or a GeoJSON, Shapefile, or single-layer GeoPackage path. NJ and TX
+are bundled; other states require \code{sf} and download 2024 Census boundaries.
+Set \code{options(bloomr.cache_dir = path)} to reuse downloads across sessions.
+For hierarchical custom boundaries, set \code{parent} and \code{id}; omit
+\code{parent} to create a single-level custom map.}
 
-\item{data}{Optional data frame with geographic identifiers and measured values. For an `sf` input, a value column may also be read from `geography`.}
+\item{data}{Optional data frame with geographic identifiers and measured values.
+For an \code{sf} input, a value column may also be read from \code{geography}.}
 
-\item{key}{Name of the identifier column, such as `"geoid"`.}
+\item{key}{Name of the identifier column, such as \code{"geoid"}.}
 
-\item{value}{Name of the numeric indicator column. Optional when `data` is `NULL`.}
+\item{value}{Name of the numeric indicator column. Optional when \code{data} is \code{NULL}.}
 
-\item{view}{`"full"` (default), `"state_county"` to stop after counties,
-or `"county_local"` to start at one county and bloom its local areas.}
+\item{view}{\code{"full"} (default), \code{"state_county"} to stop after counties,
+or \code{"county_local"} to start at one county and bloom its local areas.}
 
-\item{county}{County ID or GEOID for `view = "county_local"`, such as
-`"bergen"` or `"34003"`. Use bloom_counties() to find IDs.}
+\item{county}{County ID or GEOID for \code{view = "county_local"}, such as
+\code{"bergen"} or \code{"34003"}. Use \code{bloom_counties()} to find IDs.}
 
 \item{bloom_areas}{Optional character vector of area IDs or GEOIDs to move.
 In the full or state-to-county view these identify counties; in the
 county-to-local view they identify municipalities or subdivisions. Other
-areas remain in place on the parent map. `NULL` (default) blooms all areas.}
+areas remain in place on the parent map. \code{NULL} (default) blooms all areas.}
 
-\item{bloom_color}{Optional hexadecimal fill color, such as `"#F97316"`, for
-areas chosen to bloom. Other areas retain their usual data or default colors.}
+\item{bloom_color}{Optional hexadecimal highlight color, such as \code{"#F97316"},
+for areas chosen to bloom. When numeric \code{data} is absent, this sets the fill
+color of bloomed areas. When numeric \code{data} is supplied, \code{color_mode = "data"}
+(default) preserves numeric data fills and applies \code{bloom_color} to the
+outlines of bloomed areas; set \code{color_mode = "override"} for solid fills.}
 
-\item{theme}{One of `"light"` (default), `"dark"`, or `"auto"`.}
+\item{theme}{One of \code{"light"} (default), \code{"dark"}, or \code{"auto"}.}
 
-\item{preset}{One of `"dashboard"`, `"viewer"`, or `"studio"`. All three
-retain origin dots and dotted connectors.}
+\item{preset}{One of \code{"dashboard"}, \code{"viewer"}, or \code{"studio"}. Retained for
+backward compatibility; all three retain origin dots and dotted connectors.}
 
-\item{appearance}{`"seamless"` (default) has no card border or background.
-`"card"` places the map in a bordered card. The seamless map blends into
+\item{appearance}{\code{"seamless"} (default) has no card border or background.
+\code{"card"} places the map in a bordered card. The seamless map blends into
 its surrounding Shiny dashboard or HTML page. The map itself stays visible.}
 
-\item{controls}{Show the full map toolbar (default `FALSE`). With the default,
+\item{controls}{Show the full map toolbar (default \code{FALSE}). With the default,
 click the map or press Enter to bloom, select an area, then double-click
 or press Enter again to explore it. Small contextual buttons provide
-Explore and Back actions. Set `TRUE` to show the full toolbar.
+Explore and Back actions. Set \code{TRUE} to show the full toolbar.
 Ctrl+mouse wheel zooms while ordinary scrolling remains available.}
 
 \item{dots, connectors}{Whether to show original geographic anchors and
-connecting guide lines. Both default to `TRUE`.}
+connecting guide lines. Both default to \code{TRUE}.}
 
 \item{overview_boundaries}{Show county outlines in the original state map.
-Default `TRUE`.}
+Default \code{TRUE}.}
 
 \item{local_boundaries}{Show municipality/subdivision outlines inside the
-selected county. Default `TRUE`.}
+selected county. Default \code{TRUE}.}
 
-\item{labels}{Label mode: `"none"` (default), `"selected"`, `"all"`, or
-`"custom"`. Tooltips work in every mode. `"all"` hides overlapping labels.}
+\item{labels}{Label mode: \code{"none"} (default), \code{"selected"}, \code{"all"}, or
+\code{"custom"}. Tooltips work in every mode. \code{"all"} hides overlapping labels.}
 
 \item{label_areas}{Character vector of area identifiers to label when
-`labels = "custom"`. Viewers can also Shift+click an area or press L on a
+\code{labels = "custom"}. Viewers can also Shift+click an area or press L on a
 focused area to add or remove its label.}
 
-\item{draggable}{Whether expanded regions can be dragged. Default `TRUE`.}
+\item{draggable}{Whether expanded regions can be dragged. Default \code{TRUE}.}
 
-\item{duration}{Bloom/unbloom duration in milliseconds, default 470.}
+\item{duration}{Bloom/unbloom duration in milliseconds, default \code{470}.
+Explicit values override \code{animation}.}
 
 \item{height, width}{Widget dimensions. Accepts pixel sizes or percentage-based widths.}
 
-\item{map_zoom}{Initial map magnification, from `0.65` to `3.5` (default `1`).
-Values above `1` make the parent map and bloomed areas larger together.
-With `controls = TRUE`, the Fit button returns to this view; viewers can
+\item{map_zoom}{Initial map magnification, from \code{0.65} to \code{3.5} (default \code{1}).
+Values above \code{1} make the parent map and bloomed areas larger together.
+With \code{controls = TRUE}, the Fit button returns to this view; viewers can
 also zoom interactively.}
 
-\item{bloom_spread}{How far regions separate when they bloom, from `0.5` to
-`1.5` (default `1`). This changes spacing without distorting polygon shapes.}
+\item{bloom_spread}{How far regions separate when they bloom, from \code{0.5} to
+\code{1.5} (default \code{1}). Explicit values override \code{animation}.}
 
-\item{parent}{Column identifying the parent region for each custom polygon. Required for custom geography.}
+\item{parent}{Optional column identifying the parent region for each custom
+polygon. Omit (\code{NULL}) for single-level custom boundaries.}
 
-\item{id}{Column with unique child-area identifiers in custom geography. Default `"id"`.}
+\item{id}{Column with unique area identifiers in custom geography. Default \code{"id"}.}
 
-\item{label}{Column with readable child names. Default `"name"`.}
+\item{label}{Column with readable area names. Default \code{"name"}.}
 
 \item{value_label}{Title of a numeric legend; defaults to the value column name.}
 
 \item{value_suffix}{Text added after displayed values, such as a percentage sign.}
 
 \item{show_legend}{Show the numeric color legend when indicator values are
-available (default `TRUE`). Set `FALSE` to hide it. A fixed `bloom_color`
-is not represented by this numeric legend.}
+available (default \code{TRUE}). Set \code{FALSE} to hide it.}
 
-\item{portable}{Include all needed geometry inside the widget for saving standalone HTML files. Defaults to `FALSE` for smaller Shiny updates.}
+\item{portable}{Include all needed geometry inside the widget for saving
+standalone HTML files. Defaults to \code{FALSE} for smaller Shiny updates.}
 
 \item{tooltip_fields}{Optional character vector of column names to show below
 the area name and indicator on hover. Use a named vector to give the fields
-readable labels, e.g. `c("Population" = "population")`. By default, the
+readable labels, e.g. \code{c("Population" = "population")}. By default, the
 tooltip only shows the area name and indicator.}
 
 \item{tooltip_data}{Optional separate data frame for tooltip fields. Uses
-the same identifier column as `key`. Only columns chosen in
-`tooltip_fields` are included. If omitted, fields come from `data`, or
-from the attributes of a custom `sf` geography when `data` is absent.}
+the same identifier column as \code{key}. Only columns chosen in
+\code{tooltip_fields} are included. If omitted, fields come from \code{data}, or
+from the attributes of a custom \code{sf} geography when \code{data} is absent.}
 
-\item{local_origin}{Where smaller areas bloom from: `"expanded"` (default)
-uses the parent's current expanded or dragged position; `"original"` uses its
-original geographic position. Origin dots, reference lines, and connectors
+\item{local_origin}{Where smaller areas bloom from: \code{"expanded"} (default)
+uses the parent's current expanded or dragged position; \code{"original"} uses
+its original geographic position. Origin dots, reference lines, and connectors
 stay with the chosen starting location. Change this in the Display menu too.}
 
 \item{bloom_scale}{Size of moved areas relative to their original shapes,
-from `1` to `1.6` (default `1`). The parent map and areas left in place
-retain their original size. Larger values may need a taller widget.}
+from \code{1} to \code{1.6} (default \code{1}). Explicit values override \code{animation}.}
 
-\item{style}{Optional named list of visual overrides. Colors use hexadecimal
-values, such as `"#2563EB"`. Available keys are
-`parent_outline_color`, `parent_outline_width`,
-`bloom_outline_color`, `bloom_outline_width`, `reference_color`,
-`reference_width`, `connector_color`, `connector_width`,
-`connector_pattern` (`"dotted"`, `"dashed"`, or `"solid"`),
-`connector_opacity`, `dot_color`, `dot_size`,
-`selected_outline_color`, and `selected_outline_width`.
-Widths range from `0.5` to `6`, dot size from `1` to `10`, and opacity
-from `0` to `1`. `NULL` (default) or `list()` keeps the theme defaults.}
+\item{style}{Optional \code{\link[=bloom_style]{bloom_style()}} object or named list of visual overrides.
+Colors use hexadecimal values, such as \code{"#2563EB"}. Available keys are
+\code{parent_outline_color}, \code{parent_outline_width},
+\code{bloom_outline_color}, \code{bloom_outline_width}, \code{reference_color},
+\code{reference_width}, \code{connector_color}, \code{connector_width},
+\code{connector_pattern} (\code{"dotted"}, \code{"dashed"}, or \code{"solid"}),
+\code{connector_opacity}, \code{dot_color}, \code{dot_size},
+\code{selected_outline_color}, and \code{selected_outline_width}.
+Widths range from \code{0.5} to \code{6}, dot size from \code{1} to \code{10}, and opacity
+from \code{0} to \code{1}. \code{NULL} (default) or \code{list()} keeps the theme defaults.}
+
+\item{colors}{Optional color-scale configuration created with
+\code{\link[=bloom_palette]{bloom_palette()}}, or a shorthand palette name (e.g. \code{"viridis"}) or hex
+color vector. \code{NULL} uses the default sequential scale.}
+
+\item{color_mode}{How \code{bloom_color} interacts with numeric indicator \code{data}:
+\code{"data"} (default) preserves numeric color fills and highlights bloomed
+outlines; \code{"override"} paints bloomed areas with a solid \code{bloom_color} fill
+and suppresses or annotates the numeric legend accordingly.}
+
+\item{initial_state}{Starting map state: \code{"collapsed"} (default) starts with
+the parent outline; \code{"expanded"} opens directly in the bloomed state, useful
+for Quarto reports, presentations, and static previews.}
+
+\item{parent_label}{Optional column providing readable display names for
+parent regions when \code{parent} contains identifier codes. Requires \code{parent}.}
+
+\item{animation}{Optional \code{\link[=bloom_animation]{bloom_animation()}} helper setting \code{duration},
+\code{spread}, and/or \code{scale}. Explicit top-level \code{duration}, \code{bloom_spread},
+and \code{bloom_scale} arguments take precedence.}
 }
 \value{
-An `htmlwidget` suitable for Shiny, Quarto HTML, and R Markdown HTML.
+An \code{htmlwidget} suitable for Shiny, Quarto HTML, and R Markdown HTML.
 }
 \description{
 Spread geographic areas apart while keeping their original locations visible.
@@ -168,6 +203,7 @@ indicator data. Works in R, Shiny, and HTML reports.
 }
 \examples{
 bloom_map("nj")
+bloom_map("nj", initial_state = "expanded")
 bloom_map("nj", labels = "custom", label_areas = c("bergen", "essex"))
 bloom_map("nj", view = "state_county", bloom_areas = "bergen")
 bloom_map("tx", theme = "dark")

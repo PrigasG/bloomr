@@ -17,6 +17,35 @@ test_that("county to local view starts with the selected county", {
   expect_identical(texas$x$customMeta$countyLabel, "subdivisions")
   expect_error(bloom_map("nj", view = "county_local", county = "missing"), "not found")
   expect_error(bloom_map("nj", view = "county_local"), "Set `county`")
+
+  # county_local validates data and tooltip IDs against ONLY the selected county
+  mercer_only <- data.frame(geoid = "34021", rate = 15)
+  expect_error(
+    bloom_map("nj", view = "county_local", county = "bergen", data = mercer_only, value = "rate"),
+    "None of the geographic IDs"
+  )
+  expect_error(
+    bloom_map("nj", view = "county_local", county = "bergen",
+              tooltip_data = data.frame(geoid = "34021", note = "Wrong county"),
+              tooltip_fields = "note"),
+    "None of the tooltip IDs"
+  )
+  mixed_bergen <- data.frame(geoid = c("3400352320", "34021"), rate = c(10, 20))
+  expect_warning(
+    bloom_map("nj", view = "county_local", county = "bergen", data = mixed_bergen, value = "rate"),
+    "1 of 2"
+  )
+  chk <- bloom_check_data(mixed_bergen, value = "rate", geography = "nj",
+                          view = "county_local", county = "bergen")
+  expect_identical(chk$matched, 1L)
+  expect_identical(chk$unmatched_ids, "34021")
+
+  # state_county rejects municipality-only data
+  muni_only <- data.frame(geoid = "3400352320", rate = 9)
+  expect_error(
+    bloom_map("nj", view = "state_county", data = muni_only, value = "rate"),
+    "None of the geographic IDs"
+  )
 })
 
 test_that("chosen areas can bloom while other geography stays in place", {

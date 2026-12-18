@@ -62,12 +62,15 @@ bloom_update_data(
 
 You can also pass `tooltip_data = details` when descriptions are kept in a separate table. If you omit `tooltip_fields`, the current tooltip details remain unchanged.
 
-If the indicator changes, `bloom_update_data()` can also update the legend title and units:
+If the indicator changes, `bloom_update_data()` can also update the legend title, units, and color scale. Fixed `limits` set in `bloom_palette()` are preserved across data updates unless you supply a new `colors` specification:
 
 ```{r, eval=FALSE}
-bloom_update_data(bloomProxy("map"), county_data,
+bloom_update_data(
+  bloomProxy("map"), county_data,
   value = "density", value_label = "Population density",
-  value_suffix = " per sq mi")
+  value_suffix = " per sq mi",
+  colors = bloom_palette("blues", limits = c(0, 15000))
+)
 ```
 
 ## Adjust bloom size without resetting the map

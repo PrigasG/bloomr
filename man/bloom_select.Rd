@@ -7,12 +7,12 @@
 bloom_select(proxy, id)
 }
 \arguments{
-\item{proxy}{Result of `bloomProxy()`.}
+\item{proxy}{Result of \code{bloomProxy()}.}
 
-\item{id}{Geographic identifier, such as `"bergen"` or `"34003"`.}
+\item{id}{Geographic identifier, such as \code{"bergen"} or \code{"34003"}.}
 }
 \value{
-Invisibly returns `proxy` after sending the selection command.
+Invisibly returns \code{proxy} after sending the selection command.
 }
 \description{
 Select a geography without resetting its layout

@@ -7,10 +7,10 @@
 bloom_reset(proxy)
 }
 \arguments{
-\item{proxy}{Result of `bloomProxy()`.}
+\item{proxy}{Result of \code{bloomProxy()}.}
 }
 \value{
-Invisibly returns `proxy` after sending the reset command.
+Invisibly returns \code{proxy} after sending the reset command.
 }
 \description{
 Return a Bloom map to its initial state
